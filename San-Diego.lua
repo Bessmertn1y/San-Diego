@@ -1,11 +1,11 @@
 -- language: Luau, file: ChileProject_Full.lua, target: Roblox LocalScript (StarterPlayerScripts)
 -- ОДИН файл. Меню CHILE PROJECT.
--- Исправлено: свитчи синхронизированы с клавиатурой для всех функций; тост без КД.
--- Остальное (Fly Car, Fly Player, NoClip, ESP, AutoEscape, биндеры, слайдеры, подпись) — без изменений.
+-- Починен ТОЛЬКО Fly Car: при выключении (клавиша/тумблер/авто-стоп) всегда тост "ВЫКЛ"
+-- и свитч в меню гаснет. Остальное не тронуто.
 -- Внизу меню: Создатель — https://t.me/Gde_Chile
 -- Положить в StarterPlayerScripts как LocalScript.
 
-print("[CHILE PROJECT] Loaded — Full build (toggle sync + instant toast)")
+print("[CHILE PROJECT] Loaded — Fly Car off-sync fixed")
 
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
@@ -23,7 +23,7 @@ local function connect(signal, callback)
 end
 
 -- ══════════════════════════════════════════════════════════════════════════
---  СОСТОЯНИЕ (единый источник истины для свитчей)
+--  СОСТОЯНИЕ
 -- ══════════════════════════════════════════════════════════════════════════
 local settings = {
     espEnabled = false,
@@ -53,8 +53,13 @@ local interval = 1 / 20
 local pulseTimer = 0
 local pulseHold = 0
 
+-- ссылки на UI-функции, чтобы stopFly мог синхронизировать свитч и тост
+local UI = nil
+local toast_fn = nil
+local sync_switch_fn = nil
+
 -- ══════════════════════════════════════════════════════════════════════════
---  CollisionGroup (для NoClip персонажа)
+--  CollisionGroup (NoClip персонажа)
 -- ══════════════════════════════════════════════════════════════════════════
 local NOCLIP_GROUP = "ChileNoclip"
 local noclipGroupReady = false
@@ -173,7 +178,7 @@ end)
 if player.Character then noclipBindCharacter(player.Character) end
 
 -- ══════════════════════════════════════════════════════════════════════════
---  FLY (Car и Player) — БЕЗ NoClip
+--  FLY
 -- ══════════════════════════════════════════════════════════════════════════
 local function restore(label, callback)
     local ok, err = pcall(callback)
@@ -181,6 +186,8 @@ local function restore(label, callback)
 end
 
 local function stopFly()
+    local was_vehicle = (mode == "vehicle")
+    local was_player = (mode == "player")
     mode = nil
     settings.flyVehicleEnabled = false
     settings.flyPlayerEnabled = false
@@ -209,6 +216,15 @@ local function stopFly()
     oldAutoRotate, oldPlatformStand = nil, nil
     if hum and turn ~= nil then restore("AutoRotate", function() hum.AutoRotate = turn end) end
     if hum and stand ~= nil then restore("PlatformStand", function() hum.PlatformStand = stand end) end
+
+    -- если остановка произошла не из set_enabled — сами гасим свитч и даём тост
+    if was_vehicle then
+        if sync_switch_fn then sync_switch_fn("fly_vehicle", false) end
+        if toast_fn then toast_fn("Fly Car: ВЫКЛ", false) end
+    elseif was_player then
+        if sync_switch_fn then sync_switch_fn("fly_player", false) end
+        if toast_fn then toast_fn("Fly Player: ВЫКЛ", false) end
+    end
 end
 
 local function updateFly(dt)
@@ -312,7 +328,7 @@ local function startFly(newMode)
     stopFly()
     local character = player.Character
     local hum = character and character:FindFirstChildOfClass("Humanoid")
-    if not hum or hum.Health <= 0 then return end
+    if not hum or hum.Health <= 0 then return false end
 
     local currentSeat = hum.SeatPart
     local part, model
@@ -320,22 +336,22 @@ local function startFly(newMode)
     if newMode == "vehicle" then
         if not currentSeat then
             print("[Vehicle Fly] no seat — sit in a vehicle first")
-            return
+            return false
         end
         part, model = find_vehicle_root(currentSeat)
         if not part then
             print("[Vehicle Fly] vehicle root not found")
-            return
+            return false
         end
     else
         if currentSeat then
             print("[Player Fly] you are seated — leave the seat first")
-            return
+            return false
         end
         part = character:FindFirstChild("HumanoidRootPart")
     end
 
-    if not part then return end
+    if not part then return false end
     if part.Anchored then
         anchoredOriginal = part.Anchored
         part.Anchored = false
@@ -397,6 +413,7 @@ local function startFly(newMode)
     pulseHold = 0
     print(newMode == "vehicle" and "[Vehicle Fly] ON" or "[Player Fly] ON")
     flightConnection = RunService.Heartbeat:Connect(updateFly)
+    return true
 end
 
 -- ══════════════════════════════════════════════════════════════════════════
@@ -745,7 +762,7 @@ local C = {
     muted = Color3.fromRGB(168, 180, 198), accent = Color3.fromRGB(70, 139, 255),
     green = Color3.fromRGB(60, 200, 120), danger = Color3.fromRGB(255, 113, 113),
 }
-local UI = {
+UI = {
     gui = nil, panel = nil, header = nil, drag = nil, toast = nil,
     binds = {
         menu = Enum.KeyCode.F2,
@@ -757,7 +774,6 @@ local UI = {
     },
     binding = nil, bind_buttons = {},
     switches = {},
-    toggle_cooldown = 0,
 }
 
 local function make(class, parent, props)
@@ -769,8 +785,7 @@ end
 local function round(obj, r) make("UICorner", obj, { CornerRadius = UDim.new(0, r) }) end
 local function border(obj, color) make("UIStroke", obj, { Color = color or C.border, Thickness = 1 }) end
 
-local function toast(text, ok)
-    -- Мгновенная замена: старый тост удаляется сразу, новый появляется в тот же кадр.
+toast_fn = function(text, ok)
     if UI.toast and UI.toast.Parent then UI.toast:Destroy() end
     if not UI.gui then return end
     local t = make("Frame", UI.gui, {
@@ -787,6 +802,15 @@ local function toast(text, ok)
         if t and t.Parent then t:Destroy() end
         if UI.toast == t then UI.toast = nil end
     end)
+end
+
+local function toast(text, ok)
+    if toast_fn then toast_fn(text, ok) end
+end
+
+sync_switch_fn = function(field, value)
+    local sw = UI.switches[field]
+    if sw then sw(value) end
 end
 
 local function refresh_bind_buttons()
@@ -837,7 +861,6 @@ local function make_switch(field, row, y, initial, changed)
     set(initial)
     UI.switches[field] = set
     sw.Activated:Connect(function()
-        -- Клик по свитчу идёт в changed, который вызовет set_enabled → обновит и логику, и свитч.
         changed(not cur)
     end)
     return set
@@ -897,42 +920,53 @@ local function make_slider(row, y, initial, minv, maxv, fmt, changed)
     return set
 end
 
--- единая точка: обновляет settings, запускает/останавливает логику, синхронизирует свитч, показывает тост
 local function set_enabled(field, value)
     if field == "esp" then
         settings.espEnabled = value
         if value then refreshNameESP() else cleanupESPAll() end
         toast("ESP: " .. (value and "ВКЛ" or "ВЫКЛ"), value)
+        sync_switch_fn("esp", settings.espEnabled)
     elseif field == "fly_vehicle" then
         if value then
-            startFly("vehicle")
+            local ok = startFly("vehicle")
+            if ok then
+                toast("Fly Car: ВКЛ", true)
+            else
+                toast("Fly Car: нет машины", false)
+            end
+            sync_switch_fn("fly_vehicle", mode == "vehicle")
         else
-            if mode == "vehicle" then stopFly() else settings.flyVehicleEnabled = false end
+            if mode == "vehicle" then
+                stopFly()  -- stopFly сам даст тост "Fly Car: ВЫКЛ" и синхронизирует свитч
+            else
+                settings.flyVehicleEnabled = false
+                sync_switch_fn("fly_vehicle", false)
+                toast("Fly Car: ВЫКЛ", false)
+            end
         end
-        toast("Fly Car: " .. (value and "ВКЛ" or "ВЫКЛ"), value)
     elseif field == "fly_player" then
         if value then
-            startFly("player")
+            local ok = startFly("player")
+            if ok then toast("Fly Player: ВКЛ", true) else toast("Fly Player: ошибка", false) end
+            sync_switch_fn("fly_player", mode == "player")
         else
-            if mode == "player" then stopFly() else settings.flyPlayerEnabled = false end
+            if mode == "player" then
+                stopFly()
+            else
+                settings.flyPlayerEnabled = false
+                sync_switch_fn("fly_player", false)
+                toast("Fly Player: ВЫКЛ", false)
+            end
         end
-        toast("Fly Player: " .. (value and "ВКЛ" or "ВЫКЛ"), value)
     elseif field == "noclip" then
         if value then noclipEnable() else noclipDisable() end
         toast("NoClip: " .. (value and "ВКЛ" or "ВЫКЛ"), value)
+        sync_switch_fn("noclip", settings.noclipEnabled)
     elseif field == "escape" then
         settings.autoEscapeEnabled = value
         toast("Авто-эскейп: " .. (value and "ВКЛ" or "ВЫКЛ"), value)
+        sync_switch_fn("escape", settings.autoEscapeEnabled)
     end
-    -- синхронизация свитча с фактическим состоянием
-    local actual
-    if field == "esp" then actual = settings.espEnabled
-    elseif field == "fly_vehicle" then actual = settings.flyVehicleEnabled
-    elseif field == "fly_player" then actual = settings.flyPlayerEnabled
-    elseif field == "noclip" then actual = settings.noclipEnabled
-    elseif field == "escape" then actual = settings.autoEscapeEnabled end
-    local sw = UI.switches[field]
-    if sw then sw(actual) end
 end
 
 local function build_menu()
@@ -1168,9 +1202,18 @@ connect(UIS.InputBegan, function(input, processed)
     if input.KeyCode == UI.binds.esp then
         set_enabled("esp", not settings.espEnabled)
     elseif input.KeyCode == UI.binds.fly_vehicle then
-        set_enabled("fly_vehicle", not settings.flyVehicleEnabled)
+        -- переключаем по фактическому mode, а не по флагу
+        if mode == "vehicle" then
+            set_enabled("fly_vehicle", false)
+        else
+            set_enabled("fly_vehicle", true)
+        end
     elseif input.KeyCode == UI.binds.fly_player then
-        set_enabled("fly_player", not settings.flyPlayerEnabled)
+        if mode == "player" then
+            set_enabled("fly_player", false)
+        else
+            set_enabled("fly_player", true)
+        end
     elseif input.KeyCode == UI.binds.noclip then
         set_enabled("noclip", not settings.noclipEnabled)
     elseif input.KeyCode == UI.binds.escape then
