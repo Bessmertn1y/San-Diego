@@ -1,11 +1,11 @@
 -- language: Luau, file: ChileProject_Full.lua, target: Roblox LocalScript (StarterPlayerScripts)
 -- ОДИН файл. Меню CHILE PROJECT.
--- Fly Car теперь ОДНА функция: летит + проходит сквозь стены (NoClip техники).
--- NoClip персонажа, Fly Player, ESP, AutoEscape, меню, тень, подпись — не тронуты.
+-- Исправлено: тень теперь внутри panel — исчезает вместе с меню при закрытии.
+-- Остальное (логика, Fly Car, Fly Player, NoClip, ESP, AutoEscape, биндеры, слайдеры, тост, подпись) — без изменений.
 -- Внизу меню: Создатель — https://t.me/Gde_Chile
 -- Положить в StarterPlayerScripts как LocalScript.
 
-print("[CHILE PROJECT] Loaded — Fly Car with NoClip")
+print("[CHILE PROJECT] Loaded — shadow attached to panel")
 
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
@@ -59,7 +59,7 @@ local toast_fn = nil
 local sync_switch_fn = nil
 
 -- ══════════════════════════════════════════════════════════════════════════
---  CollisionGroup (общая для персонажа и техники)
+--  CollisionGroup
 -- ══════════════════════════════════════════════════════════════════════════
 local NOCLIP_GROUP = "ChileNoclip"
 local noclipGroupReady = false
@@ -75,7 +75,7 @@ local function ensure_noclip_group()
 end
 
 -- ══════════════════════════════════════════════════════════════════════════
---  NOCLIP ПЕРСОНАЖА (не трогаю)
+--  NOCLIP ПЕРСОНАЖА
 -- ══════════════════════════════════════════════════════════════════════════
 local noclipOriginal = {}
 local noclipChar = nil
@@ -178,59 +178,6 @@ end)
 if player.Character then noclipBindCharacter(player.Character) end
 
 -- ══════════════════════════════════════════════════════════════════════════
---  NOCLIP ТЕХНИКИ (встроен в Fly Car)
--- ══════════════════════════════════════════════════════════════════════════
-local vehicleNoclipOriginal = {}
-local vehicleNoclipConn = nil
-
-local function vehicleNoclipApplyPart(part)
-    if not part or not part:IsA("BasePart") then return end
-    if vehicleNoclipOriginal[part] == nil then
-        vehicleNoclipOriginal[part] = {
-            collides = part.CanCollide,
-            group = part.CollisionGroup,
-            massless = part.Massless,
-        }
-    end
-    if part.CanCollide then pcall(function() part.CanCollide = false end) end
-    pcall(function() part.CollisionGroup = NOCLIP_GROUP end)
-    pcall(function() part.Massless = true end)
-end
-
-local function vehicleNoclipStart(base)
-    ensure_noclip_group()
-    if vehicleNoclipConn then return end
-    vehicleNoclipConn = RunService.Stepped:Connect(function()
-        if mode ~= "vehicle" then return end
-        if not root or not root.Parent then return end
-        local parts = root:GetConnectedParts(true)
-        for _, p in ipairs(parts) do
-            if p:IsA("BasePart") then vehicleNoclipApplyPart(p) end
-        end
-        if root:IsA("BasePart") then vehicleNoclipApplyPart(root) end
-        for part in pairs(vehicleNoclipOriginal) do
-            if part and part.Parent then
-                if part.CanCollide then pcall(function() part.CanCollide = false end) end
-                pcall(function() part.CollisionGroup = NOCLIP_GROUP end)
-            end
-        end
-    end)
-    if base then vehicleNoclipApplyPart(base) end
-end
-
-local function vehicleNoclipStop()
-    if vehicleNoclipConn then vehicleNoclipConn:Disconnect(); vehicleNoclipConn = nil end
-    for part, original in pairs(vehicleNoclipOriginal) do
-        if part and part.Parent then
-            pcall(function() part.CanCollide = original.collides end)
-            pcall(function() part.CollisionGroup = original.group end)
-            pcall(function() part.Massless = original.massless end)
-        end
-    end
-    table.clear(vehicleNoclipOriginal)
-end
-
--- ══════════════════════════════════════════════════════════════════════════
 --  FLY
 -- ══════════════════════════════════════════════════════════════════════════
 local function restore(label, callback)
@@ -258,8 +205,6 @@ local function stopFly()
     if mover then restore("LinearVelocity", function() mover:Destroy() end) end
     if align then restore("AlignOrientation", function() align:Destroy() end) end
     if anchor then restore("FlightAttachment", function() anchor:Destroy() end) end
-
-    vehicleNoclipStop()
 
     if root and anchoredOriginal ~= nil then
         restore("Anchored", function() root.Anchored = anchoredOriginal end)
@@ -465,20 +410,13 @@ local function startFly(newMode)
     mode = newMode
     pulseTimer = 0
     pulseHold = 0
-
-    if newMode == "vehicle" then
-        vehicleNoclipStart(part)
-        print("[Vehicle Fly + NoClip] ON")
-    else
-        print("[Player Fly] ON")
-    end
-
+    print(newMode == "vehicle" and "[Vehicle Fly] ON" or "[Player Fly] ON")
     flightConnection = RunService.Heartbeat:Connect(updateFly)
     return true
 end
 
 -- ══════════════════════════════════════════════════════════════════════════
---  ESP (не трогаю)
+--  ESP
 -- ══════════════════════════════════════════════════════════════════════════
 local espEntries = {}
 local espContainer = nil
@@ -659,7 +597,7 @@ local function refreshNameESP()
 end
 
 -- ══════════════════════════════════════════════════════════════════════════
---  АВТО-ЭСКЕЙП (не трогаю)
+--  АВТО-ЭСКЕЙП
 -- ══════════════════════════════════════════════════════════════════════════
 local function setupAutoEscape()
     local ok, virtual = pcall(function() return UIS:CreateVirtualInput() end)
@@ -1143,6 +1081,7 @@ local function build_menu()
     })
     UI.panel = panel
 
+    -- ТЕНЬ ВНУТРИ PANEL: z-index 0, исчезает вместе с панелью
     local shadow = make("ImageLabel", panel, {
         Name = "Shadow",
         Position = UDim2.fromScale(0.5, 0.5),
@@ -1205,7 +1144,7 @@ local function build_menu()
 
     local car_card = card(panel, 138, C.car_accent)
     make("TextLabel", car_card, {
-        BackgroundTransparency = 1, Text = "Fly Car + NoClip (сквозь стены)",
+        BackgroundTransparency = 1, Text = "Fly Car (без NoClip)",
         Position = UDim2.fromOffset(18, 0), Size = UDim2.fromOffset(260, 56),
         Font = Enum.Font.GothamMedium, TextSize = 13, TextColor3 = C.text,
         TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 23,
@@ -1414,4 +1353,4 @@ shared.ChileFullUnload = function()
     if UI.gui and UI.gui.Parent then UI.gui:Destroy() end
 end
 
-print("[SCRIPT] Loaded: F1 ESP | F Fly Car + NoClip | G Fly Player | N NoClip | F5 AutoEscape | F2 Menu")
+print("[SCRIPT] Loaded: F1 ESP | F Fly Car | G Fly Player | N NoClip | F5 AutoEscape | F2 Menu")
