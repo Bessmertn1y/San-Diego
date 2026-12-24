@@ -1,11 +1,11 @@
 -- language: Luau, file: ChileProject_Full.lua, target: Roblox LocalScript (StarterPlayerScripts)
 -- ОДИН файл. Меню CHILE PROJECT.
--- Изменено только оформление кнопки биндера (сделана видимой): make_bind и кнопка меню в шапке.
+-- Изменено только оформление кнопки биндера меню: серый фон + сдвиг влево.
 -- Остальное (Fly Car, Fly Player, NoClip, ESP, AutoEscape, свитчи, слайдеры, подпись) — без изменений.
 -- Внизу меню: Создатель — https://t.me/Gde_Chile
 -- Положить в StarterPlayerScripts как LocalScript.
 
-print("[CHILE PROJECT] Loaded — bind button highlighted")
+print("[CHILE PROJECT] Loaded — menu bind button gray + shifted left")
 
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
@@ -759,8 +759,9 @@ local C = {
     border = Color3.fromRGB(49, 59, 75), text = Color3.fromRGB(242, 246, 252),
     muted = Color3.fromRGB(168, 180, 198), accent = Color3.fromRGB(70, 139, 255),
     green = Color3.fromRGB(60, 200, 120), danger = Color3.fromRGB(255, 113, 113),
-    bind_bg = Color3.fromRGB(48, 92, 198),
-    bind_border = Color3.fromRGB(96, 150, 255),
+    bind_bg = Color3.fromRGB(110, 110, 118),
+    bind_bg_hover = Color3.fromRGB(85, 85, 92),
+    bind_border = Color3.fromRGB(160, 160, 170),
 }
 UI = {
     gui = nil, panel = nil, header = nil, drag = nil, toast = nil,
@@ -816,9 +817,7 @@ end
 local function bind_label(field)
     local key = UI.binds[field]
     local name = key and key.Name or "—"
-    if field == "menu" then
-        return "МЕНЮ: " .. name
-    end
+    if field == "menu" then return "МЕНЮ: " .. name end
     return name
 end
 
@@ -833,7 +832,7 @@ local function refresh_bind_buttons()
             else
                 btn.Text = bind_label(field)
                 btn.TextColor3 = C.text
-                btn.BackgroundColor3 = (field == "menu") and C.accent or C.bind_bg
+                btn.BackgroundColor3 = (field == "menu") and C.bind_bg or C.bind_bg_hover
                 btn.BackgroundTransparency = 0
             end
         end
@@ -845,7 +844,7 @@ local function make_bind(parent, field, x, y, width)
         Text = bind_label(field),
         AutoButtonColor = false, Font = Enum.Font.GothamBold, TextSize = 12,
         TextColor3 = C.text,
-        BackgroundColor3 = (field == "menu") and C.accent or C.bind_bg,
+        BackgroundColor3 = (field == "menu") and C.bind_bg or C.bind_bg_hover,
         BackgroundTransparency = 0,
         BorderSizePixel = 0,
         Position = UDim2.fromOffset(x, y),
@@ -853,7 +852,7 @@ local function make_bind(parent, field, x, y, width)
         ZIndex = 25,
     })
     round(btn, 8)
-    border(btn, (field == "menu") and C.bind_border or C.bind_border)
+    border(btn, C.bind_border)
     UI.bind_buttons[field] = btn
     btn.Activated:Connect(function()
         UI.binding = (UI.binding == field) and nil or field
@@ -949,11 +948,7 @@ local function set_enabled(field, value)
     elseif field == "fly_vehicle" then
         if value then
             local ok = startFly("vehicle")
-            if ok then
-                toast("Fly Car: ВКЛ", true)
-            else
-                toast("Fly Car: нет машины", false)
-            end
+            if ok then toast("Fly Car: ВКЛ", true) else toast("Fly Car: нет машины", false) end
             sync_switch_fn("fly_vehicle", mode == "vehicle")
         else
             if mode == "vehicle" then
@@ -1016,8 +1011,8 @@ local function build_menu()
         Size = UDim2.fromOffset(260, 42), ZIndex = 23,
     })
 
-    -- кнопка меню: шире и с подписью "МЕНЮ: F2"
-    make_bind(header, "menu", WIDTH - 148, 7, 100)
+    -- кнопка меню: серый фон + сдвинута влево
+    make_bind(header, "menu", WIDTH - 190, 7, 100)
 
     local close = make("TextButton", header, {
         Text = "×", AutoButtonColor = false, Font = Enum.Font.GothamMedium, TextSize = 24,
