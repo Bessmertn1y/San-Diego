@@ -1,11 +1,11 @@
 -- language: Luau, file: ChileProject_Full.lua, target: Roblox LocalScript (StarterPlayerScripts)
 -- ОДИН файл. Меню CHILE PROJECT.
--- Починен ТОЛЬКО Fly Car: при выключении (клавиша/тумблер/авто-стоп) всегда тост "ВЫКЛ"
--- и свитч в меню гаснет. Остальное не тронуто.
+-- Изменено только оформление кнопки биндера (сделана видимой): make_bind и кнопка меню в шапке.
+-- Остальное (Fly Car, Fly Player, NoClip, ESP, AutoEscape, свитчи, слайдеры, подпись) — без изменений.
 -- Внизу меню: Создатель — https://t.me/Gde_Chile
 -- Положить в StarterPlayerScripts как LocalScript.
 
-print("[CHILE PROJECT] Loaded — Fly Car off-sync fixed")
+print("[CHILE PROJECT] Loaded — bind button highlighted")
 
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
@@ -53,7 +53,6 @@ local interval = 1 / 20
 local pulseTimer = 0
 local pulseHold = 0
 
--- ссылки на UI-функции, чтобы stopFly мог синхронизировать свитч и тост
 local UI = nil
 local toast_fn = nil
 local sync_switch_fn = nil
@@ -217,7 +216,6 @@ local function stopFly()
     if hum and turn ~= nil then restore("AutoRotate", function() hum.AutoRotate = turn end) end
     if hum and stand ~= nil then restore("PlatformStand", function() hum.PlatformStand = stand end) end
 
-    -- если остановка произошла не из set_enabled — сами гасим свитч и даём тост
     if was_vehicle then
         if sync_switch_fn then sync_switch_fn("fly_vehicle", false) end
         if toast_fn then toast_fn("Fly Car: ВЫКЛ", false) end
@@ -761,6 +759,8 @@ local C = {
     border = Color3.fromRGB(49, 59, 75), text = Color3.fromRGB(242, 246, 252),
     muted = Color3.fromRGB(168, 180, 198), accent = Color3.fromRGB(70, 139, 255),
     green = Color3.fromRGB(60, 200, 120), danger = Color3.fromRGB(255, 113, 113),
+    bind_bg = Color3.fromRGB(48, 92, 198),
+    bind_border = Color3.fromRGB(96, 150, 255),
 }
 UI = {
     gui = nil, panel = nil, header = nil, drag = nil, toast = nil,
@@ -813,27 +813,47 @@ sync_switch_fn = function(field, value)
     if sw then sw(value) end
 end
 
+local function bind_label(field)
+    local key = UI.binds[field]
+    local name = key and key.Name or "—"
+    if field == "menu" then
+        return "МЕНЮ: " .. name
+    end
+    return name
+end
+
 local function refresh_bind_buttons()
     for field, btn in pairs(UI.bind_buttons) do
         if btn and btn.Parent then
             if UI.binding == field then
-                btn.Text = "…"; btn.TextColor3 = C.accent
+                btn.Text = "…"
+                btn.TextColor3 = C.text
+                btn.BackgroundColor3 = C.green
+                btn.BackgroundTransparency = 0
             else
-                btn.Text = UI.binds[field] and UI.binds[field].Name or "—"
-                btn.TextColor3 = C.muted
+                btn.Text = bind_label(field)
+                btn.TextColor3 = C.text
+                btn.BackgroundColor3 = (field == "menu") and C.accent or C.bind_bg
+                btn.BackgroundTransparency = 0
             end
         end
     end
 end
 
-local function make_bind(parent, field, x, y)
+local function make_bind(parent, field, x, y, width)
     local btn = make("TextButton", parent, {
-        Text = UI.binds[field] and UI.binds[field].Name or "—",
+        Text = bind_label(field),
         AutoButtonColor = false, Font = Enum.Font.GothamBold, TextSize = 12,
-        TextColor3 = C.muted, BackgroundColor3 = C.panel, BorderSizePixel = 0,
-        Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(64, 28), ZIndex = 25,
+        TextColor3 = C.text,
+        BackgroundColor3 = (field == "menu") and C.accent or C.bind_bg,
+        BackgroundTransparency = 0,
+        BorderSizePixel = 0,
+        Position = UDim2.fromOffset(x, y),
+        Size = UDim2.fromOffset(width or 64, 28),
+        ZIndex = 25,
     })
-    round(btn, 8); border(btn)
+    round(btn, 8)
+    border(btn, (field == "menu") and C.bind_border or C.bind_border)
     UI.bind_buttons[field] = btn
     btn.Activated:Connect(function()
         UI.binding = (UI.binding == field) and nil or field
@@ -937,7 +957,7 @@ local function set_enabled(field, value)
             sync_switch_fn("fly_vehicle", mode == "vehicle")
         else
             if mode == "vehicle" then
-                stopFly()  -- stopFly сам даст тост "Fly Car: ВЫКЛ" и синхронизирует свитч
+                stopFly()
             else
                 settings.flyVehicleEnabled = false
                 sync_switch_fn("fly_vehicle", false)
@@ -996,7 +1016,9 @@ local function build_menu()
         Size = UDim2.fromOffset(260, 42), ZIndex = 23,
     })
 
-    make_bind(header, "menu", WIDTH - 100, 7)
+    -- кнопка меню: шире и с подписью "МЕНЮ: F2"
+    make_bind(header, "menu", WIDTH - 148, 7, 100)
+
     local close = make("TextButton", header, {
         Text = "×", AutoButtonColor = false, Font = Enum.Font.GothamMedium, TextSize = 24,
         TextColor3 = C.muted, BackgroundColor3 = C.card, BorderSizePixel = 0,
@@ -1202,7 +1224,6 @@ connect(UIS.InputBegan, function(input, processed)
     if input.KeyCode == UI.binds.esp then
         set_enabled("esp", not settings.espEnabled)
     elseif input.KeyCode == UI.binds.fly_vehicle then
-        -- переключаем по фактическому mode, а не по флагу
         if mode == "vehicle" then
             set_enabled("fly_vehicle", false)
         else
