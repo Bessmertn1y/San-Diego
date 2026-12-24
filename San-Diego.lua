@@ -1,12 +1,12 @@
 -- language: Luau, file: ChileProject_Full.lua, target: Roblox LocalScript (StarterPlayerScripts)
--- ОДИН файл. Меню CHILE PROJECT.
--- Убрано: Fly Car + NoClip.
--- Починено: тумблеры в меню синхронизированы с горячими клавишами (клавиатура ↔ UI).
--- Функции: ESP, Fly Player, NoClip (сквозь стены), AutoEscape.
+-- ОДИН файл. Меню CHILE PROJECT. У каждой функции тумблер + биндер.
+-- Fly Car возвращён, но БЕЗ NoClip (машина летает, сквозь стены не проходит).
+-- NoClip — только для персонажа.
+-- Синхронизация тумблеров с клавиатурой починена.
 -- Внизу меню: Создатель — https://t.me/Gde_Chile
 -- Положить в StarterPlayerScripts как LocalScript.
 
-print("[CHILE PROJECT] Loaded — Full build (Fly Car removed, toggle sync fixed)")
+print("[CHILE PROJECT] Loaded — Full build (Fly Car without NoClip, toggle sync fixed)")
 
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
@@ -30,6 +30,7 @@ local settings = {
     espEnabled = false,
     autoEscapeEnabled = true,
     noclipEnabled = false,
+    vehicleSpeed = 80,
     playerSpeed = 32,
     verticalSpeed = 30,
     flyPulse = true,
@@ -37,8 +38,8 @@ local settings = {
     flyPulseHold = 0.06,
 }
 
-local mode = nil               -- nil | "player"
-local root, humanoid
+local mode = nil               -- nil | "vehicle" | "player"
+local root, seat, humanoid
 local attachment, velocity, rotation
 local flightConnection
 local oldAutoRotate, oldPlatformStand
@@ -51,7 +52,7 @@ local pulseTimer = 0
 local pulseHold = 0
 
 -- ══════════════════════════════════════════════════════════════════════════
---  CollisionGroup
+--  CollisionGroup (для NoClip персонажа)
 -- ══════════════════════════════════════════════════════════════════════════
 local NOCLIP_GROUP = "ChileNoclip"
 local noclipGroupReady = false
@@ -67,7 +68,7 @@ local function ensure_noclip_group()
 end
 
 -- ══════════════════════════════════════════════════════════════════════════
---  NOCLIP ПЕРСОНАЖА
+--  NOCLIP ПЕРСОНАЖА (только персонаж, без техники)
 -- ══════════════════════════════════════════════════════════════════════════
 local noclipOriginal = {}
 local noclipChar = nil
@@ -170,7 +171,7 @@ end)
 if player.Character then noclipBindCharacter(player.Character) end
 
 -- ══════════════════════════════════════════════════════════════════════════
---  FLY PLAYER
+--  FLY (Car и Player) — БЕЗ NoClip
 -- ══════════════════════════════════════════════════════════════════════════
 local function restore(label, callback)
     local ok, err = pcall(callback)
@@ -195,7 +196,7 @@ local function stopFly()
     if anchor then restore("FlightAttachment", function() anchor:Destroy() end) end
 
     local hum, turn, stand = humanoid, oldAutoRotate, oldPlatformStand
-    root, humanoid = nil, nil
+    root, seat, humanoid = nil, nil, nil
     oldAutoRotate, oldPlatformStand = nil, nil
     if hum and turn ~= nil then restore("AutoRotate", function() hum.AutoRotate = turn end) end
     if hum and stand ~= nil then restore("PlatformStand", function() hum.PlatformStand = stand end) end
@@ -210,6 +211,7 @@ local function updateFly(dt)
     if not root or not root.Parent
         or not humanoid or not humanoid.Parent
         or humanoid.Health <= 0
+        or (mode == "vehicle" and humanoid.SeatPart ~= seat)
         or not velocity or not velocity.Parent
         or not rotation or not rotation.Parent then
         stopFly()
@@ -224,12 +226,15 @@ local function updateFly(dt)
     local right = cf.RightVector
     local direction = Vector3.zero
     local vertical = 0
+    local steering = 0
+
+    local speed = (mode == "vehicle") and settings.vehicleSpeed or settings.playerSpeed
 
     if focused and not UIS:GetFocusedTextBox() then
         if keys[Enum.KeyCode.W] then direction += forward end
         if keys[Enum.KeyCode.S] then direction -= forward end
-        if keys[Enum.KeyCode.A] then direction -= right end
-        if keys[Enum.KeyCode.D] then direction += right end
+        if keys[Enum.KeyCode.A] then direction -= right; steering -= 1 end
+        if keys[Enum.KeyCode.D] then direction += right; steering += 1 end
         if keys[Enum.KeyCode.Space] then vertical += settings.verticalSpeed end
         if keys[Enum.KeyCode.LeftControl] or keys[Enum.KeyCode.RightControl] then
             vertical -= settings.verticalSpeed
@@ -237,7 +242,7 @@ local function updateFly(dt)
     end
 
     local moving = direction.Magnitude > 0
-    if moving then direction = direction.Unit * settings.playerSpeed end
+    if moving then direction = direction.Unit * speed end
 
     local target = direction + Vector3.new(0, vertical, 0)
 
@@ -260,22 +265,46 @@ local function updateFly(dt)
     elseif difference > 0 then
         velocity.VectorVelocity = target
     end
+
+    local flat = Vector3.new(forward.X, 0, forward.Z)
+    if flat.Magnitude < 0.001 then return end
+
+    local targetRotation = CFrame.lookAt(Vector3.zero, flat.Unit)
+    if mode == "vehicle" then
+        local bank = math.rad(-steering * 6)
+        local pitch = moving and math.rad(math.clamp(forward.Y * 8, -8, 8)) or 0
+        targetRotation *= CFrame.Angles(pitch, 0, bank)
+    end
+
+    if rotation.CFrame.LookVector:Dot(targetRotation.LookVector) < 0.99999
+        or rotation.CFrame.UpVector:Dot(targetRotation.UpVector) < 0.99999 then
+        rotation.CFrame = rotation.CFrame:Lerp(targetRotation, 1 - math.exp(-3 * dt))
+    end
 end
 
-local function startFlyPlayer()
+local function startFly(newMode)
     stopFly()
     local character = player.Character
     local hum = character and character:FindFirstChildOfClass("Humanoid")
     if not hum or hum.Health <= 0 then return end
-    if hum.SeatPart then return end
-    local part = character:FindFirstChild("HumanoidRootPart")
+
+    local currentSeat = hum.SeatPart
+    local part
+    if newMode == "vehicle" then
+        if not currentSeat then return end
+        part = currentSeat.AssemblyRootPart or currentSeat
+    else
+        if currentSeat then return end
+        part = character:FindFirstChild("HumanoidRootPart")
+    end
     if not part or part.Anchored then return end
 
-    humanoid, root = hum, part
+    humanoid, seat, root = hum, currentSeat, part
     local mass = root.AssemblyMass
 
     attachment = Instance.new("Attachment")
     attachment.Name = "FlightAttachment"
+    if seat then attachment.CFrame = root.CFrame:ToObjectSpace(seat.CFrame).Rotation end
     attachment.Parent = root
 
     velocity = Instance.new("LinearVelocity")
@@ -300,15 +329,23 @@ local function startFlyPlayer()
     rotation.CFrame = attachment.WorldCFrame.Rotation
     rotation.Parent = root
 
-    oldAutoRotate = humanoid.AutoRotate
-    oldPlatformStand = humanoid.PlatformStand
-    humanoid.AutoRotate = false
-    humanoid.PlatformStand = true
+    if newMode == "player" then
+        oldAutoRotate = humanoid.AutoRotate
+        oldPlatformStand = humanoid.PlatformStand
+        humanoid.AutoRotate = false
+        humanoid.PlatformStand = true
+    end
 
-    mode = "player"
+    mode = newMode
     pulseTimer = 0
     pulseHold = 0
-    print("[Player Fly] ON")
+
+    if newMode == "vehicle" then
+        print("[Vehicle Fly] ON (no noclip)")
+    else
+        print("[Player Fly] ON")
+    end
+
     flightConnection = RunService.Heartbeat:Connect(updateFly)
 end
 
@@ -663,12 +700,13 @@ local UI = {
     binds = {
         menu = Enum.KeyCode.F2,
         esp = Enum.KeyCode.F1,
+        fly_vehicle = Enum.KeyCode.F,
         fly_player = Enum.KeyCode.G,
         noclip = Enum.KeyCode.N,
         escape = Enum.KeyCode.F5,
     },
     binding = nil, bind_buttons = {},
-    switches = {},   -- field -> set(bool)
+    switches = {},
 }
 
 local function make(class, parent, props)
@@ -748,7 +786,7 @@ local function make_switch(field, row, y, initial, changed)
     UI.switches[field] = set
     sw.Activated:Connect(function()
         local nv = not cur
-        changed(nv)   -- changed сам вызовет set через set_enabled
+        changed(nv)
     end)
     return set
 end
@@ -807,14 +845,16 @@ local function make_slider(row, y, initial, minv, maxv, fmt, changed)
     return set
 end
 
--- единая точка смены состояния функции: и логика, и UI-свитч, и тост
 local function set_enabled(field, value)
     if field == "esp" then
         settings.espEnabled = value
         if value then refreshNameESP() else cleanupESPAll() end
         toast("ESP: " .. (value and "ВКЛ" or "ВЫКЛ"), value)
+    elseif field == "fly_vehicle" then
+        if value then startFly("vehicle") else if mode == "vehicle" then stopFly() end end
+        toast("Fly Car: " .. (value and "ВКЛ" or "ВЫКЛ"), value)
     elseif field == "fly_player" then
-        if value then startFlyPlayer() else if mode == "player" then stopFly() end end
+        if value then startFly("player") else if mode == "player" then stopFly() end end
         toast("Fly Player: " .. (value and "ВКЛ" or "ВЫКЛ"), value)
     elseif field == "noclip" then
         if value then noclipEnable() else noclipDisable() end
@@ -828,7 +868,7 @@ local function set_enabled(field, value)
 end
 
 local function build_menu()
-    local WIDTH, HEIGHT = 520, 570
+    local WIDTH, HEIGHT = 520, 630
     local gui = make("ScreenGui", player:WaitForChild("PlayerGui"), {
         Name = "CHILE PROJECT", IgnoreGuiInset = true, ResetOnSpawn = false,
         DisplayOrder = 950, ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
@@ -887,9 +927,26 @@ local function build_menu()
         set_enabled("esp", v)
     end)
 
+    -- Fly Car (без NoClip)
+    local car_card = make("Frame", panel, {
+        Position = UDim2.fromOffset(12, 134), Size = UDim2.fromOffset(WIDTH - 24, 56),
+        BackgroundColor3 = C.card, BorderSizePixel = 0, ZIndex = 21,
+    })
+    round(car_card, 10); border(car_card)
+    make("TextLabel", car_card, {
+        BackgroundTransparency = 1, Text = "Fly Car (без NoClip)",
+        Position = UDim2.fromOffset(14, 0), Size = UDim2.fromOffset(260, 56),
+        Font = Enum.Font.GothamMedium, TextSize = 13, TextColor3 = C.text,
+        TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 23,
+    })
+    make_bind(car_card, "fly_vehicle", 290, 14)
+    make_switch("fly_vehicle", car_card, 16, false, function(v)
+        set_enabled("fly_vehicle", v)
+    end)
+
     -- Fly Player
     local plr_card = make("Frame", panel, {
-        Position = UDim2.fromOffset(12, 134), Size = UDim2.fromOffset(WIDTH - 24, 56),
+        Position = UDim2.fromOffset(12, 196), Size = UDim2.fromOffset(WIDTH - 24, 56),
         BackgroundColor3 = C.card, BorderSizePixel = 0, ZIndex = 21,
     })
     round(plr_card, 10); border(plr_card)
@@ -904,14 +961,14 @@ local function build_menu()
         set_enabled("fly_player", v)
     end)
 
-    -- NoClip
+    -- NoClip (только персонаж)
     local nc_card = make("Frame", panel, {
-        Position = UDim2.fromOffset(12, 196), Size = UDim2.fromOffset(WIDTH - 24, 56),
+        Position = UDim2.fromOffset(12, 258), Size = UDim2.fromOffset(WIDTH - 24, 56),
         BackgroundColor3 = C.card, BorderSizePixel = 0, ZIndex = 21,
     })
     round(nc_card, 10); border(nc_card)
     make("TextLabel", nc_card, {
-        BackgroundTransparency = 1, Text = "NoClip — проход сквозь стены",
+        BackgroundTransparency = 1, Text = "NoClip — проход сквозь стены (персонаж)",
         Position = UDim2.fromOffset(14, 0), Size = UDim2.fromOffset(260, 56),
         Font = Enum.Font.GothamMedium, TextSize = 13, TextColor3 = C.text,
         TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 23,
@@ -923,7 +980,7 @@ local function build_menu()
 
     -- AutoEscape
     local esc_card = make("Frame", panel, {
-        Position = UDim2.fromOffset(12, 258), Size = UDim2.fromOffset(WIDTH - 24, 56),
+        Position = UDim2.fromOffset(12, 320), Size = UDim2.fromOffset(WIDTH - 24, 56),
         BackgroundColor3 = C.card, BorderSizePixel = 0, ZIndex = 21,
     })
     round(esc_card, 10); border(esc_card)
@@ -938,32 +995,40 @@ local function build_menu()
         set_enabled("escape", v)
     end)
 
-    -- Sliders (скорость персонажа и вертикальная; скорость техники убрана вместе с Fly Car)
+    -- Sliders
     local speed_card = make("Frame", panel, {
-        Position = UDim2.fromOffset(12, 320), Size = UDim2.fromOffset(WIDTH - 24, 100),
+        Position = UDim2.fromOffset(12, 382), Size = UDim2.fromOffset(WIDTH - 24, 140),
         BackgroundColor3 = C.card, BorderSizePixel = 0, ZIndex = 21,
     })
     round(speed_card, 10); border(speed_card)
     make("TextLabel", speed_card, {
-        BackgroundTransparency = 1, Text = "Скорость персонажа",
+        BackgroundTransparency = 1, Text = "Скорость техники",
         Position = UDim2.fromOffset(14, 6), Size = UDim2.fromOffset(140, 24),
         Font = Enum.Font.GothamMedium, TextSize = 12, TextColor3 = C.muted,
         TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 23,
     })
-    make_slider(speed_card, 6, settings.playerSpeed, 10, 80,
+    make_slider(speed_card, 6, settings.vehicleSpeed, 20, 200,
         function(v) return tostring(math.floor(v + 0.5)) end,
-        function(v) settings.playerSpeed = v end)
+        function(v) settings.vehicleSpeed = v end)
     make("TextLabel", speed_card, {
-        BackgroundTransparency = 1, Text = "Вертикальная",
+        BackgroundTransparency = 1, Text = "Скорость персонажа",
         Position = UDim2.fromOffset(14, 46), Size = UDim2.fromOffset(140, 24),
         Font = Enum.Font.GothamMedium, TextSize = 12, TextColor3 = C.muted,
         TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 23,
     })
-    make_slider(speed_card, 46, settings.verticalSpeed, 10, 120,
+    make_slider(speed_card, 46, settings.playerSpeed, 10, 80,
+        function(v) return tostring(math.floor(v + 0.5)) end,
+        function(v) settings.playerSpeed = v end)
+    make("TextLabel", speed_card, {
+        BackgroundTransparency = 1, Text = "Вертикальная",
+        Position = UDim2.fromOffset(14, 86), Size = UDim2.fromOffset(140, 24),
+        Font = Enum.Font.GothamMedium, TextSize = 12, TextColor3 = C.muted,
+        TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 23,
+    })
+    make_slider(speed_card, 86, settings.verticalSpeed, 10, 120,
         function(v) return tostring(math.floor(v + 0.5)) end,
         function(v) settings.verticalSpeed = v end)
 
-    -- подпись создателя внизу меню
     make("TextLabel", panel, {
         Name = "CreatorLabel",
         BackgroundTransparency = 1,
@@ -1040,6 +1105,8 @@ connect(UIS.InputBegan, function(input, processed)
 
     if input.KeyCode == UI.binds.esp then
         set_enabled("esp", not settings.espEnabled)
+    elseif input.KeyCode == UI.binds.fly_vehicle then
+        set_enabled("fly_vehicle", not (mode == "vehicle"))
     elseif input.KeyCode == UI.binds.fly_player then
         set_enabled("fly_player", not (mode == "player"))
     elseif input.KeyCode == UI.binds.noclip then
@@ -1084,4 +1151,4 @@ shared.ChileFullUnload = function()
     if UI.gui and UI.gui.Parent then UI.gui:Destroy() end
 end
 
-print("[SCRIPT] Loaded: F1 ESP | G Fly Player | N NoClip | F5 AutoEscape | F2 Menu")
+print("[SCRIPT] Loaded: F1 ESP | F Fly Car | G Fly Player | N NoClip | F5 AutoEscape | F2 Menu")
