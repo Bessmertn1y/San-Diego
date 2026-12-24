@@ -1,10 +1,11 @@
 -- language: Luau, file: ChileProject_Full.lua, target: Roblox LocalScript (StarterPlayerScripts)
--- ОДИН файл. Меню CHILE PROJECT — улучшено только оформление.
--- Логика (Fly Car, Fly Player, NoClip, ESP, AutoEscape, биндеры, set_enabled) не изменена.
+-- ОДИН файл. Меню CHILE PROJECT.
+-- Исправлено: тень теперь внутри panel — исчезает вместе с меню при закрытии.
+-- Остальное (логика, Fly Car, Fly Player, NoClip, ESP, AutoEscape, биндеры, слайдеры, тост, подпись) — без изменений.
 -- Внизу меню: Создатель — https://t.me/Gde_Chile
 -- Положить в StarterPlayerScripts как LocalScript.
 
-print("[CHILE PROJECT] Loaded — menu visual upgrade")
+print("[CHILE PROJECT] Loaded — shadow attached to panel")
 
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
@@ -23,7 +24,7 @@ local function connect(signal, callback)
 end
 
 -- ══════════════════════════════════════════════════════════════════════════
---  СОСТОЯНИЕ (без изменений)
+--  СОСТОЯНИЕ
 -- ══════════════════════════════════════════════════════════════════════════
 local settings = {
     espEnabled = false,
@@ -58,7 +59,7 @@ local toast_fn = nil
 local sync_switch_fn = nil
 
 -- ══════════════════════════════════════════════════════════════════════════
---  CollisionGroup (NoClip персонажа)
+--  CollisionGroup
 -- ══════════════════════════════════════════════════════════════════════════
 local NOCLIP_GROUP = "ChileNoclip"
 local noclipGroupReady = false
@@ -415,7 +416,7 @@ local function startFly(newMode)
 end
 
 -- ══════════════════════════════════════════════════════════════════════════
---  ESP (без изменений)
+--  ESP
 -- ══════════════════════════════════════════════════════════════════════════
 local espEntries = {}
 local espContainer = nil
@@ -596,7 +597,7 @@ local function refreshNameESP()
 end
 
 -- ══════════════════════════════════════════════════════════════════════════
---  АВТО-ЭСКЕЙП (без изменений)
+--  АВТО-ЭСКЕЙП
 -- ══════════════════════════════════════════════════════════════════════════
 local function setupAutoEscape()
     local ok, virtual = pcall(function() return UIS:CreateVirtualInput() end)
@@ -752,7 +753,7 @@ local function setupAutoEscape()
 end
 
 -- ══════════════════════════════════════════════════════════════════════════
---  МЕНЮ — улучшенное оформление
+--  МЕНЮ
 -- ══════════════════════════════════════════════════════════════════════════
 local C = {
     panel     = Color3.fromRGB(16, 18, 24),
@@ -801,7 +802,6 @@ local function border(obj, color, transparency)
     make("UIStroke", obj, { Color = color or C.border, Thickness = 1, Transparency = transparency or 0.25 })
 end
 
--- тост с анимацией (логика та же, что была)
 toast_fn = function(text, ok)
     if UI.toast and UI.toast.Parent then UI.toast:Destroy() end
     if not UI.gui then return end
@@ -811,6 +811,11 @@ toast_fn = function(text, ok)
         BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 80,
     })
     round(t, 12)
+    local bg = make("Frame", t, {
+        Size = UDim2.fromScale(1, 1), BackgroundColor3 = ok and C.green or C.danger,
+        BackgroundTransparency = 0, BorderSizePixel = 0, ZIndex = 79,
+    })
+    round(bg, 12)
     local dot = make("Frame", t, {
         Size = UDim2.fromOffset(10, 10), Position = UDim2.fromOffset(16, 18),
         BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, ZIndex = 82,
@@ -822,13 +827,7 @@ toast_fn = function(text, ok)
         TextSize = 14, Font = Enum.Font.GothamMedium, TextColor3 = C.text,
         TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 81,
     })
-    local bg = make("Frame", t, {
-        Size = UDim2.fromScale(1, 1), BackgroundColor3 = ok and C.green or C.danger,
-        BackgroundTransparency = 0, BorderSizePixel = 0, ZIndex = 79,
-    })
-    round(bg, 12)
     UI.toast = t
-    -- анимация: подъезд снизу и плавное появление
     local startPos = UDim2.new(0.5, -190, 1, -50)
     local endPos = UDim2.new(0.5, -190, 1, -74)
     t.Position = startPos
@@ -838,7 +837,7 @@ toast_fn = function(text, ok)
     task.delay(2.2, function()
         if t and t.Parent then
             TweenService:Create(t, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
-                Position = startPos, BackgroundTransparency = 1,
+                Position = startPos,
             }):Play()
             task.delay(0.2, function()
                 if t and t.Parent then t:Destroy() end
@@ -908,12 +907,6 @@ local function make_switch(field, row, y, initial, changed)
         BackgroundColor3 = C.card, BorderSizePixel = 0, Text = "", AutoButtonColor = false, ZIndex = 25,
     })
     round(sw, 13)
-    local bg_grad = make("UIGradient", sw, {
-        Color = ColorSequence.new({
-            ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
-            ColorSequenceKeypoint.new(1, Color3.fromRGB(180, 180, 180)),
-        }),
-    })
     local knob = make("Frame", sw, {
         Size = UDim2.fromOffset(20, 20), BackgroundColor3 = C.text, BorderSizePixel = 0, ZIndex = 26,
     })
@@ -1042,7 +1035,6 @@ local function set_enabled(field, value)
     end
 end
 
--- карточка с цветной полоской-акцентом слева
 local function card(parent, y, accent_color)
     local f = make("Frame", parent, {
         Position = UDim2.fromOffset(12, y), Size = UDim2.fromOffset(496, 56),
@@ -1050,14 +1042,13 @@ local function card(parent, y, accent_color)
     })
     round(f, 10)
     border(f, C.border, 0.4)
-    local grad = make("UIGradient", f, {
+    make("UIGradient", f, {
         Rotation = 90,
         Color = ColorSequence.new({
             ColorSequenceKeypoint.new(0, C.card_top),
             ColorSequenceKeypoint.new(1, C.card),
         }),
     })
-    -- полоска-акцент слева
     local stripe = make("Frame", f, {
         Size = UDim2.fromOffset(4, 44), Position = UDim2.fromOffset(6, 6),
         BackgroundColor3 = accent_color, BorderSizePixel = 0, ZIndex = 24,
@@ -1074,8 +1065,24 @@ local function build_menu()
     })
     UI.gui = gui
 
-    -- тень за панелью
-    local shadow = make("ImageLabel", gui, {
+    local panel = make("Frame", gui, {
+        Size = UDim2.fromOffset(WIDTH, HEIGHT), Position = UDim2.fromScale(0.5, 0.5),
+        AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = C.panel,
+        BorderSizePixel = 0, Active = true, Visible = true, ZIndex = 20,
+    })
+    round(panel, 16)
+    border(panel, C.border, 0.3)
+    make("UIGradient", panel, {
+        Rotation = 90,
+        Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, C.panel_top),
+            ColorSequenceKeypoint.new(1, C.panel),
+        }),
+    })
+    UI.panel = panel
+
+    -- ТЕНЬ ВНУТРИ PANEL: z-index 0, исчезает вместе с панелью
+    local shadow = make("ImageLabel", panel, {
         Name = "Shadow",
         Position = UDim2.fromScale(0.5, 0.5),
         AnchorPoint = Vector2.new(0.5, 0.5),
@@ -1086,32 +1093,14 @@ local function build_menu()
         ImageTransparency = 0.45,
         ScaleType = Enum.ScaleType.Slice,
         SliceCenter = Rect.new(49, 49, 450, 450),
-        ZIndex = 19,
+        ZIndex = 0,
     })
-
-    local panel = make("Frame", gui, {
-        Size = UDim2.fromOffset(WIDTH, HEIGHT), Position = UDim2.fromScale(0.5, 0.5),
-        AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = C.panel,
-        BorderSizePixel = 0, Active = true, Visible = true, ZIndex = 20,
-    })
-    round(panel, 16)
-    border(panel, C.border, 0.3)
-    -- лёгкий градиент фона панели (сверху чуть светлее)
-    make("UIGradient", panel, {
-        Rotation = 90,
-        Color = ColorSequence.new({
-            ColorSequenceKeypoint.new(0, C.panel_top),
-            ColorSequenceKeypoint.new(1, C.panel),
-        }),
-    })
-    UI.panel = panel
 
     local header = make("Frame", panel, {
         Size = UDim2.fromOffset(WIDTH, 46), BackgroundTransparency = 1, Active = true, ZIndex = 22,
     })
     UI.header = header
 
-    -- заголовок с градиентом текста
     local title = make("TextLabel", header, {
         Text = "CHILE PROJECT", Font = Enum.Font.GothamBold, TextSize = 19,
         TextColor3 = Color3.new(1, 1, 1), TextXAlignment = Enum.TextXAlignment.Left,
@@ -1125,7 +1114,6 @@ local function build_menu()
         }),
     })
 
-    -- кнопка меню: серая, сдвинута влево
     make_bind(header, "menu", WIDTH - 190, 9, 100)
 
     local close = make("TextButton", header, {
@@ -1144,7 +1132,6 @@ local function build_menu()
         TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 23,
     })
 
-    -- карточки с полосками-акцентами
     local esp_card = card(panel, 76, C.esp_accent)
     make("TextLabel", esp_card, {
         BackgroundTransparency = 1, Text = "ESP — ник, звёзды, статус, Highlight",
@@ -1195,7 +1182,6 @@ local function build_menu()
     make_bind(esc_card, "escape", 290, 14)
     make_switch("escape", esc_card, 15, settings.autoEscapeEnabled, function(v) set_enabled("escape", v) end)
 
-    -- блок слайдеров
     local speed_card = make("Frame", panel, {
         Position = UDim2.fromOffset(12, 388), Size = UDim2.fromOffset(WIDTH - 24, 144),
         BackgroundColor3 = C.card, BorderSizePixel = 0, ZIndex = 21,
@@ -1239,7 +1225,6 @@ local function build_menu()
         function(v) return tostring(math.floor(v + 0.5)) end,
         function(v) settings.verticalSpeed = v end)
 
-    -- разделитель + подпись создателя
     local sep = make("Frame", panel, {
         Position = UDim2.fromOffset(18, HEIGHT - 46), Size = UDim2.fromOffset(WIDTH - 36, 1),
         BackgroundColor3 = C.border, BackgroundTransparency = 0.5, BorderSizePixel = 0, ZIndex = 22,
@@ -1284,7 +1269,6 @@ local function build_menu()
             local x = vp.X >= 2 * half.X and math.clamp(center.X, half.X, vp.X - half.X) or vp.X / 2
             local y = vp.Y >= 2 * half.Y and math.clamp(center.Y, half.Y, vp.Y - half.Y) or vp.Y / 2
             panel.Position = UDim2.fromOffset(x, y)
-            if shadow then shadow.Position = UDim2.fromOffset(x, y) end
         end
     end)
     connect(UIS.InputEnded, function(input)
@@ -1294,7 +1278,7 @@ local function build_menu()
 end
 
 -- ══════════════════════════════════════════════════════════════════════════
---  ВВОД (без изменений)
+--  ВВОД
 -- ══════════════════════════════════════════════════════════════════════════
 connect(UIS.InputBegan, function(input, processed)
     if input.UserInputType == Enum.UserInputType.Keyboard and UI.binding then
