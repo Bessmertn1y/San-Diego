@@ -1,10 +1,11 @@
 -- language: Luau, file: ChileProject_Full.lua, target: Roblox LocalScript (StarterPlayerScripts)
--- ОДИН файл. Меню CHILE PROJECT. Fly Car починен.
--- NoClip — только персонаж. ESP, Fly Player, AutoEscape — как были.
+-- ОДИН файл. Меню CHILE PROJECT.
+-- Исправлено: свитчи синхронизированы с клавиатурой для всех функций; тост без КД.
+-- Остальное (Fly Car, Fly Player, NoClip, ESP, AutoEscape, биндеры, слайдеры, подпись) — без изменений.
 -- Внизу меню: Создатель — https://t.me/Gde_Chile
 -- Положить в StarterPlayerScripts как LocalScript.
 
-print("[CHILE PROJECT] Loaded — Full build (Fly Car fixed)")
+print("[CHILE PROJECT] Loaded — Full build (toggle sync + instant toast)")
 
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
@@ -22,12 +23,14 @@ local function connect(signal, callback)
 end
 
 -- ══════════════════════════════════════════════════════════════════════════
---  СОСТОЯНИЕ
+--  СОСТОЯНИЕ (единый источник истины для свитчей)
 -- ══════════════════════════════════════════════════════════════════════════
 local settings = {
     espEnabled = false,
     autoEscapeEnabled = true,
     noclipEnabled = false,
+    flyVehicleEnabled = false,
+    flyPlayerEnabled = false,
     vehicleSpeed = 80,
     playerSpeed = 32,
     verticalSpeed = 30,
@@ -179,6 +182,8 @@ end
 
 local function stopFly()
     mode = nil
+    settings.flyVehicleEnabled = false
+    settings.flyPlayerEnabled = false
     elapsed = 0
     pulseTimer = 0
     pulseHold = 0
@@ -286,7 +291,6 @@ local function updateFly(dt)
     end
 end
 
--- надёжный поиск корня машины
 local function find_vehicle_root(seatPart)
     if not seatPart then return nil, nil end
     local model = seatPart.Parent
@@ -381,6 +385,11 @@ local function startFly(newMode)
         oldPlatformStand = hum.PlatformStand
         hum.AutoRotate = false
         hum.PlatformStand = true
+        settings.flyPlayerEnabled = true
+        settings.flyVehicleEnabled = false
+    else
+        settings.flyVehicleEnabled = true
+        settings.flyPlayerEnabled = false
     end
 
     mode = newMode
@@ -391,7 +400,7 @@ local function startFly(newMode)
 end
 
 -- ══════════════════════════════════════════════════════════════════════════
---  ESP (не трогаю)
+--  ESP
 -- ══════════════════════════════════════════════════════════════════════════
 local espEntries = {}
 local espContainer = nil
@@ -572,7 +581,7 @@ local function refreshNameESP()
 end
 
 -- ══════════════════════════════════════════════════════════════════════════
---  АВТО-ЭСКЕЙП (не трогаю)
+--  АВТО-ЭСКЕЙП
 -- ══════════════════════════════════════════════════════════════════════════
 local function setupAutoEscape()
     local ok, virtual = pcall(function() return UIS:CreateVirtualInput() end)
@@ -748,6 +757,7 @@ local UI = {
     },
     binding = nil, bind_buttons = {},
     switches = {},
+    toggle_cooldown = 0,
 }
 
 local function make(class, parent, props)
@@ -760,6 +770,7 @@ local function round(obj, r) make("UICorner", obj, { CornerRadius = UDim.new(0, 
 local function border(obj, color) make("UIStroke", obj, { Color = color or C.border, Thickness = 1 }) end
 
 local function toast(text, ok)
+    -- Мгновенная замена: старый тост удаляется сразу, новый появляется в тот же кадр.
     if UI.toast and UI.toast.Parent then UI.toast:Destroy() end
     if not UI.gui then return end
     local t = make("Frame", UI.gui, {
@@ -826,8 +837,8 @@ local function make_switch(field, row, y, initial, changed)
     set(initial)
     UI.switches[field] = set
     sw.Activated:Connect(function()
-        local nv = not cur
-        changed(nv)
+        -- Клик по свитчу идёт в changed, который вызовет set_enabled → обновит и логику, и свитч.
+        changed(not cur)
     end)
     return set
 end
@@ -886,16 +897,25 @@ local function make_slider(row, y, initial, minv, maxv, fmt, changed)
     return set
 end
 
+-- единая точка: обновляет settings, запускает/останавливает логику, синхронизирует свитч, показывает тост
 local function set_enabled(field, value)
     if field == "esp" then
         settings.espEnabled = value
         if value then refreshNameESP() else cleanupESPAll() end
         toast("ESP: " .. (value and "ВКЛ" or "ВЫКЛ"), value)
     elseif field == "fly_vehicle" then
-        if value then startFly("vehicle") else if mode == "vehicle" then stopFly() end end
+        if value then
+            startFly("vehicle")
+        else
+            if mode == "vehicle" then stopFly() else settings.flyVehicleEnabled = false end
+        end
         toast("Fly Car: " .. (value and "ВКЛ" or "ВЫКЛ"), value)
     elseif field == "fly_player" then
-        if value then startFly("player") else if mode == "player" then stopFly() end end
+        if value then
+            startFly("player")
+        else
+            if mode == "player" then stopFly() else settings.flyPlayerEnabled = false end
+        end
         toast("Fly Player: " .. (value and "ВКЛ" or "ВЫКЛ"), value)
     elseif field == "noclip" then
         if value then noclipEnable() else noclipDisable() end
@@ -904,8 +924,15 @@ local function set_enabled(field, value)
         settings.autoEscapeEnabled = value
         toast("Авто-эскейп: " .. (value and "ВКЛ" or "ВЫКЛ"), value)
     end
+    -- синхронизация свитча с фактическим состоянием
+    local actual
+    if field == "esp" then actual = settings.espEnabled
+    elseif field == "fly_vehicle" then actual = settings.flyVehicleEnabled
+    elseif field == "fly_player" then actual = settings.flyPlayerEnabled
+    elseif field == "noclip" then actual = settings.noclipEnabled
+    elseif field == "escape" then actual = settings.autoEscapeEnabled end
     local sw = UI.switches[field]
-    if sw then sw(value) end
+    if sw then sw(actual) end
 end
 
 local function build_menu()
@@ -979,7 +1006,7 @@ local function build_menu()
         TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 23,
     })
     make_bind(car_card, "fly_vehicle", 290, 14)
-    make_switch("fly_vehicle", car_card, 16, false, function(v)
+    make_switch("fly_vehicle", car_card, 16, settings.flyVehicleEnabled, function(v)
         set_enabled("fly_vehicle", v)
     end)
 
@@ -995,7 +1022,7 @@ local function build_menu()
         TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 23,
     })
     make_bind(plr_card, "fly_player", 290, 14)
-    make_switch("fly_player", plr_card, 16, false, function(v)
+    make_switch("fly_player", plr_card, 16, settings.flyPlayerEnabled, function(v)
         set_enabled("fly_player", v)
     end)
 
@@ -1141,10 +1168,9 @@ connect(UIS.InputBegan, function(input, processed)
     if input.KeyCode == UI.binds.esp then
         set_enabled("esp", not settings.espEnabled)
     elseif input.KeyCode == UI.binds.fly_vehicle then
-        -- Fly Car переключаем даже если плейс обработал клавишу (processed=true)
-        set_enabled("fly_vehicle", not (mode == "vehicle"))
+        set_enabled("fly_vehicle", not settings.flyVehicleEnabled)
     elseif input.KeyCode == UI.binds.fly_player then
-        set_enabled("fly_player", not (mode == "player"))
+        set_enabled("fly_player", not settings.flyPlayerEnabled)
     elseif input.KeyCode == UI.binds.noclip then
         set_enabled("noclip", not settings.noclipEnabled)
     elseif input.KeyCode == UI.binds.escape then
