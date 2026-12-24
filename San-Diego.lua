@@ -1,12 +1,10 @@
 -- language: Luau, file: ChileProject_Full.lua, target: Roblox LocalScript (StarterPlayerScripts)
--- ОДИН файл. Меню CHILE PROJECT. У каждой функции тумблер + биндер.
--- Fly Car возвращён, но БЕЗ NoClip (машина летает, сквозь стены не проходит).
--- NoClip — только для персонажа.
--- Синхронизация тумблеров с клавиатурой починена.
+-- ОДИН файл. Меню CHILE PROJECT. Fly Car починен.
+-- NoClip — только персонаж. ESP, Fly Player, AutoEscape — как были.
 -- Внизу меню: Создатель — https://t.me/Gde_Chile
 -- Положить в StarterPlayerScripts как LocalScript.
 
-print("[CHILE PROJECT] Loaded — Full build (Fly Car without NoClip, toggle sync fixed)")
+print("[CHILE PROJECT] Loaded — Full build (Fly Car fixed)")
 
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
@@ -38,11 +36,12 @@ local settings = {
     flyPulseHold = 0.06,
 }
 
-local mode = nil               -- nil | "vehicle" | "player"
+local mode = nil
 local root, seat, humanoid
 local attachment, velocity, rotation
 local flightConnection
 local oldAutoRotate, oldPlatformStand
+local anchoredOriginal = nil
 local autoKey
 local focused = true
 local keys = {}
@@ -68,7 +67,7 @@ local function ensure_noclip_group()
 end
 
 -- ══════════════════════════════════════════════════════════════════════════
---  NOCLIP ПЕРСОНАЖА (только персонаж, без техники)
+--  NOCLIP ПЕРСОНАЖА
 -- ══════════════════════════════════════════════════════════════════════════
 local noclipOriginal = {}
 local noclipChar = nil
@@ -195,6 +194,11 @@ local function stopFly()
     if align then restore("AlignOrientation", function() align:Destroy() end) end
     if anchor then restore("FlightAttachment", function() anchor:Destroy() end) end
 
+    if root and anchoredOriginal ~= nil then
+        restore("Anchored", function() root.Anchored = anchoredOriginal end)
+    end
+    anchoredOriginal = nil
+
     local hum, turn, stand = humanoid, oldAutoRotate, oldPlatformStand
     root, seat, humanoid = nil, nil, nil
     oldAutoRotate, oldPlatformStand = nil, nil
@@ -282,6 +286,24 @@ local function updateFly(dt)
     end
 end
 
+-- надёжный поиск корня машины
+local function find_vehicle_root(seatPart)
+    if not seatPart then return nil, nil end
+    local model = seatPart.Parent
+    if model and model:IsA("Model") then
+        for _, name in ipairs({ "PrimaryPart", "HumanoidRootPart", "Chassis", "Body", "Base" }) do
+            local p = model:FindFirstChild(name)
+            if p and p:IsA("BasePart") then return p, model end
+        end
+        if model.PrimaryPart then return model.PrimaryPart, model end
+        for _, d in ipairs(model:GetDescendants()) do
+            if d:IsA("BasePart") and d ~= seatPart then return d, model end
+        end
+        return seatPart.AssemblyRootPart or seatPart, model
+    end
+    return seatPart.AssemblyRootPart or seatPart, model
+end
+
 local function startFly(newMode)
     stopFly()
     local character = player.Character
@@ -289,23 +311,48 @@ local function startFly(newMode)
     if not hum or hum.Health <= 0 then return end
 
     local currentSeat = hum.SeatPart
-    local part
+    local part, model
+
     if newMode == "vehicle" then
-        if not currentSeat then return end
-        part = currentSeat.AssemblyRootPart or currentSeat
+        if not currentSeat then
+            print("[Vehicle Fly] no seat — sit in a vehicle first")
+            return
+        end
+        part, model = find_vehicle_root(currentSeat)
+        if not part then
+            print("[Vehicle Fly] vehicle root not found")
+            return
+        end
     else
-        if currentSeat then return end
+        if currentSeat then
+            print("[Player Fly] you are seated — leave the seat first")
+            return
+        end
         part = character:FindFirstChild("HumanoidRootPart")
     end
-    if not part or part.Anchored then return end
+
+    if not part then return end
+    if part.Anchored then
+        anchoredOriginal = part.Anchored
+        part.Anchored = false
+    else
+        anchoredOriginal = nil
+    end
 
     humanoid, seat, root = hum, currentSeat, part
-    local mass = root.AssemblyMass
+    local mass = math.max(part.AssemblyMass, 5)
+    print(string.format("[Vehicle Fly] seat=%s model=%s root=%s anchored=%s mass=%.1f",
+        tostring(currentSeat and currentSeat.Name), tostring(model and model.Name),
+        part:GetFullName(), tostring(part.Anchored), mass))
 
     attachment = Instance.new("Attachment")
     attachment.Name = "FlightAttachment"
-    if seat then attachment.CFrame = root.CFrame:ToObjectSpace(seat.CFrame).Rotation end
-    attachment.Parent = root
+    if currentSeat and newMode == "vehicle" then
+        pcall(function()
+            attachment.CFrame = part.CFrame:ToObjectSpace(currentSeat.CFrame).Rotation
+        end)
+    end
+    attachment.Parent = part
 
     velocity = Instance.new("LinearVelocity")
     velocity.Attachment0 = attachment
@@ -316,8 +363,8 @@ local function startFly(newMode)
     velocity.MaxAxesForce = Vector3.new(
         mass * 180, mass * (workspace.Gravity + 180), mass * 180
     )
-    velocity.VectorVelocity = root.AssemblyLinearVelocity
-    velocity.Parent = root
+    velocity.VectorVelocity = part.AssemblyLinearVelocity
+    velocity.Parent = part
 
     rotation = Instance.new("AlignOrientation")
     rotation.Attachment0 = attachment
@@ -327,30 +374,24 @@ local function startFly(newMode)
     rotation.MaxAngularVelocity = 2.5
     rotation.Responsiveness = 10
     rotation.CFrame = attachment.WorldCFrame.Rotation
-    rotation.Parent = root
+    rotation.Parent = part
 
     if newMode == "player" then
-        oldAutoRotate = humanoid.AutoRotate
-        oldPlatformStand = humanoid.PlatformStand
-        humanoid.AutoRotate = false
-        humanoid.PlatformStand = true
+        oldAutoRotate = hum.AutoRotate
+        oldPlatformStand = hum.PlatformStand
+        hum.AutoRotate = false
+        hum.PlatformStand = true
     end
 
     mode = newMode
     pulseTimer = 0
     pulseHold = 0
-
-    if newMode == "vehicle" then
-        print("[Vehicle Fly] ON (no noclip)")
-    else
-        print("[Player Fly] ON")
-    end
-
+    print(newMode == "vehicle" and "[Vehicle Fly] ON" or "[Player Fly] ON")
     flightConnection = RunService.Heartbeat:Connect(updateFly)
 end
 
 -- ══════════════════════════════════════════════════════════════════════════
---  ESP
+--  ESP (не трогаю)
 -- ══════════════════════════════════════════════════════════════════════════
 local espEntries = {}
 local espContainer = nil
@@ -531,7 +572,7 @@ local function refreshNameESP()
 end
 
 -- ══════════════════════════════════════════════════════════════════════════
---  АВТО-ЭСКЕЙП
+--  АВТО-ЭСКЕЙП (не трогаю)
 -- ══════════════════════════════════════════════════════════════════════════
 local function setupAutoEscape()
     local ok, virtual = pcall(function() return UIS:CreateVirtualInput() end)
@@ -910,7 +951,6 @@ local function build_menu()
         TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 23,
     })
 
-    -- ESP
     local esp_card = make("Frame", panel, {
         Position = UDim2.fromOffset(12, 72), Size = UDim2.fromOffset(WIDTH - 24, 56),
         BackgroundColor3 = C.card, BorderSizePixel = 0, ZIndex = 21,
@@ -927,7 +967,6 @@ local function build_menu()
         set_enabled("esp", v)
     end)
 
-    -- Fly Car (без NoClip)
     local car_card = make("Frame", panel, {
         Position = UDim2.fromOffset(12, 134), Size = UDim2.fromOffset(WIDTH - 24, 56),
         BackgroundColor3 = C.card, BorderSizePixel = 0, ZIndex = 21,
@@ -944,7 +983,6 @@ local function build_menu()
         set_enabled("fly_vehicle", v)
     end)
 
-    -- Fly Player
     local plr_card = make("Frame", panel, {
         Position = UDim2.fromOffset(12, 196), Size = UDim2.fromOffset(WIDTH - 24, 56),
         BackgroundColor3 = C.card, BorderSizePixel = 0, ZIndex = 21,
@@ -961,7 +999,6 @@ local function build_menu()
         set_enabled("fly_player", v)
     end)
 
-    -- NoClip (только персонаж)
     local nc_card = make("Frame", panel, {
         Position = UDim2.fromOffset(12, 258), Size = UDim2.fromOffset(WIDTH - 24, 56),
         BackgroundColor3 = C.card, BorderSizePixel = 0, ZIndex = 21,
@@ -978,7 +1015,6 @@ local function build_menu()
         set_enabled("noclip", v)
     end)
 
-    -- AutoEscape
     local esc_card = make("Frame", panel, {
         Position = UDim2.fromOffset(12, 320), Size = UDim2.fromOffset(WIDTH - 24, 56),
         BackgroundColor3 = C.card, BorderSizePixel = 0, ZIndex = 21,
@@ -995,7 +1031,6 @@ local function build_menu()
         set_enabled("escape", v)
     end)
 
-    -- Sliders
     local speed_card = make("Frame", panel, {
         Position = UDim2.fromOffset(12, 382), Size = UDim2.fromOffset(WIDTH - 24, 140),
         BackgroundColor3 = C.card, BorderSizePixel = 0, ZIndex = 21,
@@ -1106,6 +1141,7 @@ connect(UIS.InputBegan, function(input, processed)
     if input.KeyCode == UI.binds.esp then
         set_enabled("esp", not settings.espEnabled)
     elseif input.KeyCode == UI.binds.fly_vehicle then
+        -- Fly Car переключаем даже если плейс обработал клавишу (processed=true)
         set_enabled("fly_vehicle", not (mode == "vehicle"))
     elseif input.KeyCode == UI.binds.fly_player then
         set_enabled("fly_player", not (mode == "player"))
@@ -1114,7 +1150,7 @@ connect(UIS.InputBegan, function(input, processed)
     elseif input.KeyCode == UI.binds.escape then
         set_enabled("escape", not settings.autoEscapeEnabled)
     end
-end)
+end, Enum.ContextActionResult.Pass)
 
 connect(UIS.InputEnded, function(input)
     if input.KeyCode ~= autoKey then keys[input.KeyCode] = nil end
