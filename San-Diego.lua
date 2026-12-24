@@ -1,16 +1,16 @@
 -- language: Luau, file: ChileProject_Full.lua, target: Roblox LocalScript (StarterPlayerScripts)
--- ОДИН файл. Меню CHILE PROJECT.
--- Изменено только оформление кнопки биндера меню: серый фон + сдвиг влево.
--- Остальное (Fly Car, Fly Player, NoClip, ESP, AutoEscape, свитчи, слайдеры, подпись) — без изменений.
+-- ОДИН файл. Меню CHILE PROJECT — улучшено только оформление.
+-- Логика (Fly Car, Fly Player, NoClip, ESP, AutoEscape, биндеры, set_enabled) не изменена.
 -- Внизу меню: Создатель — https://t.me/Gde_Chile
 -- Положить в StarterPlayerScripts как LocalScript.
 
-print("[CHILE PROJECT] Loaded — menu bind button gray + shifted left")
+print("[CHILE PROJECT] Loaded — menu visual upgrade")
 
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
 local PhysicsService = game:GetService("PhysicsService")
+local TweenService = game:GetService("TweenService")
 
 local player = Players.LocalPlayer
 local running = true
@@ -23,7 +23,7 @@ local function connect(signal, callback)
 end
 
 -- ══════════════════════════════════════════════════════════════════════════
---  СОСТОЯНИЕ
+--  СОСТОЯНИЕ (без изменений)
 -- ══════════════════════════════════════════════════════════════════════════
 local settings = {
     espEnabled = false,
@@ -415,7 +415,7 @@ local function startFly(newMode)
 end
 
 -- ══════════════════════════════════════════════════════════════════════════
---  ESP
+--  ESP (без изменений)
 -- ══════════════════════════════════════════════════════════════════════════
 local espEntries = {}
 local espContainer = nil
@@ -596,7 +596,7 @@ local function refreshNameESP()
 end
 
 -- ══════════════════════════════════════════════════════════════════════════
---  АВТО-ЭСКЕЙП
+--  АВТО-ЭСКЕЙП (без изменений)
 -- ══════════════════════════════════════════════════════════════════════════
 local function setupAutoEscape()
     local ok, virtual = pcall(function() return UIS:CreateVirtualInput() end)
@@ -752,17 +752,30 @@ local function setupAutoEscape()
 end
 
 -- ══════════════════════════════════════════════════════════════════════════
---  МЕНЮ
+--  МЕНЮ — улучшенное оформление
 -- ══════════════════════════════════════════════════════════════════════════
 local C = {
-    panel = Color3.fromRGB(19, 24, 32), card = Color3.fromRGB(29, 36, 47),
-    border = Color3.fromRGB(49, 59, 75), text = Color3.fromRGB(242, 246, 252),
-    muted = Color3.fromRGB(168, 180, 198), accent = Color3.fromRGB(70, 139, 255),
-    green = Color3.fromRGB(60, 200, 120), danger = Color3.fromRGB(255, 113, 113),
-    bind_bg = Color3.fromRGB(110, 110, 118),
+    panel     = Color3.fromRGB(16, 18, 24),
+    panel_top = Color3.fromRGB(24, 27, 36),
+    card      = Color3.fromRGB(27, 31, 41),
+    card_top  = Color3.fromRGB(34, 39, 51),
+    border    = Color3.fromRGB(58, 66, 84),
+    text      = Color3.fromRGB(244, 247, 252),
+    muted     = Color3.fromRGB(160, 172, 190),
+    accent    = Color3.fromRGB(70, 139, 255),
+    accent2   = Color3.fromRGB(0, 200, 255),
+    green     = Color3.fromRGB(60, 200, 120),
+    danger    = Color3.fromRGB(255, 113, 113),
+    bind_bg   = Color3.fromRGB(110, 110, 118),
     bind_bg_hover = Color3.fromRGB(85, 85, 92),
-    bind_border = Color3.fromRGB(160, 160, 170),
+    bind_border   = Color3.fromRGB(160, 160, 170),
+    esp_accent    = Color3.fromRGB(0, 200, 255),
+    car_accent    = Color3.fromRGB(70, 139, 255),
+    player_accent = Color3.fromRGB(60, 200, 120),
+    noclip_accent = Color3.fromRGB(170, 110, 255),
+    escape_accent = Color3.fromRGB(255, 170, 60),
 }
+
 UI = {
     gui = nil, panel = nil, header = nil, drag = nil, toast = nil,
     binds = {
@@ -784,24 +797,54 @@ local function make(class, parent, props)
     return o
 end
 local function round(obj, r) make("UICorner", obj, { CornerRadius = UDim.new(0, r) }) end
-local function border(obj, color) make("UIStroke", obj, { Color = color or C.border, Thickness = 1 }) end
+local function border(obj, color, transparency)
+    make("UIStroke", obj, { Color = color or C.border, Thickness = 1, Transparency = transparency or 0.25 })
+end
 
+-- тост с анимацией (логика та же, что была)
 toast_fn = function(text, ok)
     if UI.toast and UI.toast.Parent then UI.toast:Destroy() end
     if not UI.gui then return end
     local t = make("Frame", UI.gui, {
-        Size = UDim2.fromOffset(380, 44), Position = UDim2.new(0.5, -190, 1, -70),
-        BackgroundColor3 = ok and C.green or C.danger, BorderSizePixel = 0, ZIndex = 80,
+        Size = UDim2.fromOffset(380, 46), Position = UDim2.new(0.5, -190, 1, -74),
+        BackgroundColor3 = ok and C.green or C.danger,
+        BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 80,
     })
-    round(t, 10)
+    round(t, 12)
+    local dot = make("Frame", t, {
+        Size = UDim2.fromOffset(10, 10), Position = UDim2.fromOffset(16, 18),
+        BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, ZIndex = 82,
+    })
+    round(dot, 5)
     make("TextLabel", t, {
-        BackgroundTransparency = 1, Text = text, Size = UDim2.fromScale(1, 1),
-        TextSize = 14, Font = Enum.Font.GothamMedium, TextColor3 = C.text, ZIndex = 81,
+        BackgroundTransparency = 1, Text = text,
+        Position = UDim2.fromOffset(34, 0), Size = UDim2.new(1, -34, 1, 0),
+        TextSize = 14, Font = Enum.Font.GothamMedium, TextColor3 = C.text,
+        TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 81,
     })
+    local bg = make("Frame", t, {
+        Size = UDim2.fromScale(1, 1), BackgroundColor3 = ok and C.green or C.danger,
+        BackgroundTransparency = 0, BorderSizePixel = 0, ZIndex = 79,
+    })
+    round(bg, 12)
     UI.toast = t
+    -- анимация: подъезд снизу и плавное появление
+    local startPos = UDim2.new(0.5, -190, 1, -50)
+    local endPos = UDim2.new(0.5, -190, 1, -74)
+    t.Position = startPos
+    TweenService:Create(t, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+        Position = endPos,
+    }):Play()
     task.delay(2.2, function()
-        if t and t.Parent then t:Destroy() end
-        if UI.toast == t then UI.toast = nil end
+        if t and t.Parent then
+            TweenService:Create(t, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+                Position = startPos, BackgroundTransparency = 1,
+            }):Play()
+            task.delay(0.2, function()
+                if t and t.Parent then t:Destroy() end
+                if UI.toast == t then UI.toast = nil end
+            end)
+        end
     end)
 end
 
@@ -828,12 +871,10 @@ local function refresh_bind_buttons()
                 btn.Text = "…"
                 btn.TextColor3 = C.text
                 btn.BackgroundColor3 = C.green
-                btn.BackgroundTransparency = 0
             else
                 btn.Text = bind_label(field)
                 btn.TextColor3 = C.text
                 btn.BackgroundColor3 = (field == "menu") and C.bind_bg or C.bind_bg_hover
-                btn.BackgroundTransparency = 0
             end
         end
     end
@@ -852,7 +893,7 @@ local function make_bind(parent, field, x, y, width)
         ZIndex = 25,
     })
     round(btn, 8)
-    border(btn, C.bind_border)
+    border(btn, C.bind_border, 0.2)
     UI.bind_buttons[field] = btn
     btn.Activated:Connect(function()
         UI.binding = (UI.binding == field) and nil or field
@@ -863,19 +904,27 @@ end
 
 local function make_switch(field, row, y, initial, changed)
     local sw = make("TextButton", row, {
-        Position = UDim2.fromOffset(380, y), Size = UDim2.fromOffset(44, 24),
+        Position = UDim2.fromOffset(380, y), Size = UDim2.fromOffset(48, 26),
         BackgroundColor3 = C.card, BorderSizePixel = 0, Text = "", AutoButtonColor = false, ZIndex = 25,
     })
-    round(sw, 12)
-    local knob = make("Frame", sw, {
-        Size = UDim2.fromOffset(18, 18), BackgroundColor3 = C.text, BorderSizePixel = 0, ZIndex = 26,
+    round(sw, 13)
+    local bg_grad = make("UIGradient", sw, {
+        Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
+            ColorSequenceKeypoint.new(1, Color3.fromRGB(180, 180, 180)),
+        }),
     })
-    round(knob, 9)
+    local knob = make("Frame", sw, {
+        Size = UDim2.fromOffset(20, 20), BackgroundColor3 = C.text, BorderSizePixel = 0, ZIndex = 26,
+    })
+    round(knob, 10)
+    make("UIStroke", knob, { Color = Color3.fromRGB(0, 0, 0), Thickness = 1, Transparency = 0.6 })
     local cur = initial
     local function set(v)
         cur = v
-        sw.BackgroundColor3 = v and C.accent or C.card
-        knob.Position = UDim2.fromOffset(v and 23 or 3, 3)
+        sw.BackgroundColor3 = v and C.accent or Color3.fromRGB(58, 62, 74)
+        knob.Position = UDim2.fromOffset(v and 25 or 3, 3)
+        knob.BackgroundColor3 = v and Color3.new(1, 1, 1) or C.text
     end
     set(initial)
     UI.switches[field] = set
@@ -889,7 +938,7 @@ local function make_slider(row, y, initial, minv, maxv, fmt, changed)
     local lbl = make("TextLabel", row, {
         BackgroundTransparency = 1, Text = fmt(initial),
         Position = UDim2.fromOffset(330, y), Size = UDim2.fromOffset(60, 24),
-        Font = Enum.Font.GothamBold, TextSize = 12, TextColor3 = C.text,
+        Font = Enum.Font.Code, TextSize = 13, TextColor3 = C.text,
         TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 25,
     })
     local slider = make("TextButton", row, {
@@ -898,16 +947,25 @@ local function make_slider(row, y, initial, minv, maxv, fmt, changed)
     })
     local bar = make("Frame", slider, {
         Position = UDim2.new(0, 0, 0.5, -3), Size = UDim2.new(1, 0, 0, 6),
-        BackgroundColor3 = C.border, BorderSizePixel = 0, ZIndex = 25,
+        BackgroundColor3 = Color3.fromRGB(52, 58, 72), BorderSizePixel = 0, ZIndex = 25,
     })
     round(bar, 3)
-    local fill = make("Frame", bar, { Size = UDim2.fromScale(0, 1), BackgroundColor3 = C.accent, BorderSizePixel = 0, ZIndex = 26 })
+    local fill = make("Frame", bar, {
+        Size = UDim2.fromScale(0, 1), BackgroundColor3 = C.accent, BorderSizePixel = 0, ZIndex = 26,
+    })
     round(fill, 3)
+    make("UIGradient", fill, {
+        Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, C.accent),
+            ColorSequenceKeypoint.new(1, C.accent2),
+        }),
+    })
     local thumb = make("Frame", bar, {
-        Size = UDim2.fromOffset(12, 12), AnchorPoint = Vector2.new(0.5, 0.5),
+        Size = UDim2.fromOffset(14, 14), AnchorPoint = Vector2.new(0.5, 0.5),
         Position = UDim2.fromScale(0, 0.5), BackgroundColor3 = C.text, BorderSizePixel = 0, ZIndex = 27,
     })
-    round(thumb, 6)
+    round(thumb, 7)
+    make("UIStroke", thumb, { Color = Color3.fromRGB(0, 0, 0), Thickness = 1, Transparency = 0.5 })
     local cur = initial
     local function visual(v)
         local t = (v - minv) / (maxv - minv)
@@ -984,172 +1042,217 @@ local function set_enabled(field, value)
     end
 end
 
+-- карточка с цветной полоской-акцентом слева
+local function card(parent, y, accent_color)
+    local f = make("Frame", parent, {
+        Position = UDim2.fromOffset(12, y), Size = UDim2.fromOffset(496, 56),
+        BackgroundColor3 = C.card, BorderSizePixel = 0, ZIndex = 21,
+    })
+    round(f, 10)
+    border(f, C.border, 0.4)
+    local grad = make("UIGradient", f, {
+        Rotation = 90,
+        Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, C.card_top),
+            ColorSequenceKeypoint.new(1, C.card),
+        }),
+    })
+    -- полоска-акцент слева
+    local stripe = make("Frame", f, {
+        Size = UDim2.fromOffset(4, 44), Position = UDim2.fromOffset(6, 6),
+        BackgroundColor3 = accent_color, BorderSizePixel = 0, ZIndex = 24,
+    })
+    round(stripe, 2)
+    return f
+end
+
 local function build_menu()
-    local WIDTH, HEIGHT = 520, 630
+    local WIDTH, HEIGHT = 520, 660
     local gui = make("ScreenGui", player:WaitForChild("PlayerGui"), {
         Name = "CHILE PROJECT", IgnoreGuiInset = true, ResetOnSpawn = false,
         DisplayOrder = 950, ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
     })
     UI.gui = gui
 
+    -- тень за панелью
+    local shadow = make("ImageLabel", gui, {
+        Name = "Shadow",
+        Position = UDim2.fromScale(0.5, 0.5),
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Size = UDim2.fromOffset(WIDTH + 60, HEIGHT + 60),
+        BackgroundTransparency = 1,
+        Image = "rbxassetid://6014261993",
+        ImageColor3 = Color3.new(0, 0, 0),
+        ImageTransparency = 0.45,
+        ScaleType = Enum.ScaleType.Slice,
+        SliceCenter = Rect.new(49, 49, 450, 450),
+        ZIndex = 19,
+    })
+
     local panel = make("Frame", gui, {
         Size = UDim2.fromOffset(WIDTH, HEIGHT), Position = UDim2.fromScale(0.5, 0.5),
         AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = C.panel,
         BorderSizePixel = 0, Active = true, Visible = true, ZIndex = 20,
     })
-    round(panel, 14); border(panel)
+    round(panel, 16)
+    border(panel, C.border, 0.3)
+    -- лёгкий градиент фона панели (сверху чуть светлее)
+    make("UIGradient", panel, {
+        Rotation = 90,
+        Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, C.panel_top),
+            ColorSequenceKeypoint.new(1, C.panel),
+        }),
+    })
     UI.panel = panel
 
     local header = make("Frame", panel, {
-        Size = UDim2.fromOffset(WIDTH, 42), BackgroundTransparency = 1, Active = true, ZIndex = 22,
+        Size = UDim2.fromOffset(WIDTH, 46), BackgroundTransparency = 1, Active = true, ZIndex = 22,
     })
     UI.header = header
-    make("TextLabel", header, {
-        Text = "CHILE PROJECT", Font = Enum.Font.GothamBold, TextSize = 18,
-        TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Left,
-        BackgroundTransparency = 1, Position = UDim2.fromOffset(16, 0),
-        Size = UDim2.fromOffset(260, 42), ZIndex = 23,
+
+    -- заголовок с градиентом текста
+    local title = make("TextLabel", header, {
+        Text = "CHILE PROJECT", Font = Enum.Font.GothamBold, TextSize = 19,
+        TextColor3 = Color3.new(1, 1, 1), TextXAlignment = Enum.TextXAlignment.Left,
+        BackgroundTransparency = 1, Position = UDim2.fromOffset(18, 0),
+        Size = UDim2.fromOffset(260, 46), ZIndex = 23,
+    })
+    make("UIGradient", title, {
+        Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, C.accent),
+            ColorSequenceKeypoint.new(1, Color3.new(1, 1, 1)),
+        }),
     })
 
-    -- кнопка меню: серый фон + сдвинута влево
-    make_bind(header, "menu", WIDTH - 190, 7, 100)
+    -- кнопка меню: серая, сдвинута влево
+    make_bind(header, "menu", WIDTH - 190, 9, 100)
 
     local close = make("TextButton", header, {
         Text = "×", AutoButtonColor = false, Font = Enum.Font.GothamMedium, TextSize = 24,
         TextColor3 = C.muted, BackgroundColor3 = C.card, BorderSizePixel = 0,
-        Position = UDim2.fromOffset(WIDTH - 46, 8), Size = UDim2.fromOffset(33, 30), ZIndex = 24,
+        Position = UDim2.fromOffset(WIDTH - 46, 10), Size = UDim2.fromOffset(33, 30), ZIndex = 24,
     })
     round(close, 8)
+    border(close, C.border, 0.4)
     close.Activated:Connect(function() panel.Visible = false end)
 
     make("TextLabel", panel, {
         BackgroundTransparency = 1, Text = "FlyV4 Full — AntiFly-aware • ESP • NoClip • AutoEscape",
-        Position = UDim2.fromOffset(16, 44), Size = UDim2.fromOffset(460, 18),
+        Position = UDim2.fromOffset(18, 48), Size = UDim2.fromOffset(460, 18),
         Font = Enum.Font.Gotham, TextSize = 12, TextColor3 = C.muted,
         TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 23,
     })
 
-    local esp_card = make("Frame", panel, {
-        Position = UDim2.fromOffset(12, 72), Size = UDim2.fromOffset(WIDTH - 24, 56),
-        BackgroundColor3 = C.card, BorderSizePixel = 0, ZIndex = 21,
-    })
-    round(esp_card, 10); border(esp_card)
+    -- карточки с полосками-акцентами
+    local esp_card = card(panel, 76, C.esp_accent)
     make("TextLabel", esp_card, {
         BackgroundTransparency = 1, Text = "ESP — ник, звёзды, статус, Highlight",
-        Position = UDim2.fromOffset(14, 0), Size = UDim2.fromOffset(260, 56),
+        Position = UDim2.fromOffset(18, 0), Size = UDim2.fromOffset(260, 56),
         Font = Enum.Font.GothamMedium, TextSize = 13, TextColor3 = C.text,
         TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 23,
     })
     make_bind(esp_card, "esp", 290, 14)
-    make_switch("esp", esp_card, 16, settings.espEnabled, function(v)
-        set_enabled("esp", v)
-    end)
+    make_switch("esp", esp_card, 15, settings.espEnabled, function(v) set_enabled("esp", v) end)
 
-    local car_card = make("Frame", panel, {
-        Position = UDim2.fromOffset(12, 134), Size = UDim2.fromOffset(WIDTH - 24, 56),
-        BackgroundColor3 = C.card, BorderSizePixel = 0, ZIndex = 21,
-    })
-    round(car_card, 10); border(car_card)
+    local car_card = card(panel, 138, C.car_accent)
     make("TextLabel", car_card, {
         BackgroundTransparency = 1, Text = "Fly Car (без NoClip)",
-        Position = UDim2.fromOffset(14, 0), Size = UDim2.fromOffset(260, 56),
+        Position = UDim2.fromOffset(18, 0), Size = UDim2.fromOffset(260, 56),
         Font = Enum.Font.GothamMedium, TextSize = 13, TextColor3 = C.text,
         TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 23,
     })
     make_bind(car_card, "fly_vehicle", 290, 14)
-    make_switch("fly_vehicle", car_card, 16, settings.flyVehicleEnabled, function(v)
-        set_enabled("fly_vehicle", v)
-    end)
+    make_switch("fly_vehicle", car_card, 15, settings.flyVehicleEnabled, function(v) set_enabled("fly_vehicle", v) end)
 
-    local plr_card = make("Frame", panel, {
-        Position = UDim2.fromOffset(12, 196), Size = UDim2.fromOffset(WIDTH - 24, 56),
-        BackgroundColor3 = C.card, BorderSizePixel = 0, ZIndex = 21,
-    })
-    round(plr_card, 10); border(plr_card)
+    local plr_card = card(panel, 200, C.player_accent)
     make("TextLabel", plr_card, {
         BackgroundTransparency = 1, Text = "Fly Player",
-        Position = UDim2.fromOffset(14, 0), Size = UDim2.fromOffset(260, 56),
+        Position = UDim2.fromOffset(18, 0), Size = UDim2.fromOffset(260, 56),
         Font = Enum.Font.GothamMedium, TextSize = 13, TextColor3 = C.text,
         TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 23,
     })
     make_bind(plr_card, "fly_player", 290, 14)
-    make_switch("fly_player", plr_card, 16, settings.flyPlayerEnabled, function(v)
-        set_enabled("fly_player", v)
-    end)
+    make_switch("fly_player", plr_card, 15, settings.flyPlayerEnabled, function(v) set_enabled("fly_player", v) end)
 
-    local nc_card = make("Frame", panel, {
-        Position = UDim2.fromOffset(12, 258), Size = UDim2.fromOffset(WIDTH - 24, 56),
-        BackgroundColor3 = C.card, BorderSizePixel = 0, ZIndex = 21,
-    })
-    round(nc_card, 10); border(nc_card)
+    local nc_card = card(panel, 262, C.noclip_accent)
     make("TextLabel", nc_card, {
         BackgroundTransparency = 1, Text = "NoClip — проход сквозь стены (персонаж)",
-        Position = UDim2.fromOffset(14, 0), Size = UDim2.fromOffset(260, 56),
+        Position = UDim2.fromOffset(18, 0), Size = UDim2.fromOffset(260, 56),
         Font = Enum.Font.GothamMedium, TextSize = 13, TextColor3 = C.text,
         TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 23,
     })
     make_bind(nc_card, "noclip", 290, 14)
-    make_switch("noclip", nc_card, 16, settings.noclipEnabled, function(v)
-        set_enabled("noclip", v)
-    end)
+    make_switch("noclip", nc_card, 15, settings.noclipEnabled, function(v) set_enabled("noclip", v) end)
 
-    local esc_card = make("Frame", panel, {
-        Position = UDim2.fromOffset(12, 320), Size = UDim2.fromOffset(WIDTH - 24, 56),
-        BackgroundColor3 = C.card, BorderSizePixel = 0, ZIndex = 21,
-    })
-    round(esc_card, 10); border(esc_card)
+    local esc_card = card(panel, 324, C.escape_accent)
     make("TextLabel", esc_card, {
         BackgroundTransparency = 1, Text = "Авто-эскейп",
-        Position = UDim2.fromOffset(14, 0), Size = UDim2.fromOffset(260, 56),
+        Position = UDim2.fromOffset(18, 0), Size = UDim2.fromOffset(260, 56),
         Font = Enum.Font.GothamMedium, TextSize = 13, TextColor3 = C.text,
         TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 23,
     })
     make_bind(esc_card, "escape", 290, 14)
-    make_switch("escape", esc_card, 16, settings.autoEscapeEnabled, function(v)
-        set_enabled("escape", v)
-    end)
+    make_switch("escape", esc_card, 15, settings.autoEscapeEnabled, function(v) set_enabled("escape", v) end)
 
+    -- блок слайдеров
     local speed_card = make("Frame", panel, {
-        Position = UDim2.fromOffset(12, 382), Size = UDim2.fromOffset(WIDTH - 24, 140),
+        Position = UDim2.fromOffset(12, 388), Size = UDim2.fromOffset(WIDTH - 24, 144),
         BackgroundColor3 = C.card, BorderSizePixel = 0, ZIndex = 21,
     })
-    round(speed_card, 10); border(speed_card)
+    round(speed_card, 10); border(speed_card, C.border, 0.4)
+    make("UIGradient", speed_card, {
+        Rotation = 90,
+        Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, C.card_top),
+            ColorSequenceKeypoint.new(1, C.card),
+        }),
+    })
+
     make("TextLabel", speed_card, {
         BackgroundTransparency = 1, Text = "Скорость техники",
-        Position = UDim2.fromOffset(14, 6), Size = UDim2.fromOffset(140, 24),
+        Position = UDim2.fromOffset(18, 8), Size = UDim2.fromOffset(140, 24),
         Font = Enum.Font.GothamMedium, TextSize = 12, TextColor3 = C.muted,
         TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 23,
     })
-    make_slider(speed_card, 6, settings.vehicleSpeed, 20, 200,
+    make_slider(speed_card, 8, settings.vehicleSpeed, 20, 200,
         function(v) return tostring(math.floor(v + 0.5)) end,
         function(v) settings.vehicleSpeed = v end)
+
     make("TextLabel", speed_card, {
         BackgroundTransparency = 1, Text = "Скорость персонажа",
-        Position = UDim2.fromOffset(14, 46), Size = UDim2.fromOffset(140, 24),
+        Position = UDim2.fromOffset(18, 50), Size = UDim2.fromOffset(140, 24),
         Font = Enum.Font.GothamMedium, TextSize = 12, TextColor3 = C.muted,
         TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 23,
     })
-    make_slider(speed_card, 46, settings.playerSpeed, 10, 80,
+    make_slider(speed_card, 50, settings.playerSpeed, 10, 80,
         function(v) return tostring(math.floor(v + 0.5)) end,
         function(v) settings.playerSpeed = v end)
+
     make("TextLabel", speed_card, {
         BackgroundTransparency = 1, Text = "Вертикальная",
-        Position = UDim2.fromOffset(14, 86), Size = UDim2.fromOffset(140, 24),
+        Position = UDim2.fromOffset(18, 92), Size = UDim2.fromOffset(140, 24),
         Font = Enum.Font.GothamMedium, TextSize = 12, TextColor3 = C.muted,
         TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 23,
     })
-    make_slider(speed_card, 86, settings.verticalSpeed, 10, 120,
+    make_slider(speed_card, 92, settings.verticalSpeed, 10, 120,
         function(v) return tostring(math.floor(v + 0.5)) end,
         function(v) settings.verticalSpeed = v end)
+
+    -- разделитель + подпись создателя
+    local sep = make("Frame", panel, {
+        Position = UDim2.fromOffset(18, HEIGHT - 46), Size = UDim2.fromOffset(WIDTH - 36, 1),
+        BackgroundColor3 = C.border, BackgroundTransparency = 0.5, BorderSizePixel = 0, ZIndex = 22,
+    })
 
     make("TextLabel", panel, {
         Name = "CreatorLabel",
         BackgroundTransparency = 1,
-        Text = "Создатель — https://t.me/Gde_Chile",
-        Position = UDim2.fromOffset(12, HEIGHT - 34),
-        Size = UDim2.fromOffset(WIDTH - 24, 24),
+        Text = "🔗  Создатель — https://t.me/Gde_Chile",
+        Position = UDim2.fromOffset(12, HEIGHT - 38),
+        Size = UDim2.fromOffset(WIDTH - 24, 26),
         Font = Enum.Font.GothamMedium, TextSize = 12,
-        TextColor3 = C.muted,
+        TextColor3 = Color3.fromRGB(190, 200, 220),
         TextXAlignment = Enum.TextXAlignment.Center,
         TextYAlignment = Enum.TextYAlignment.Center,
         ZIndex = 23,
@@ -1162,6 +1265,7 @@ local function build_menu()
         TextColor3 = C.text, AutoButtonColor = false, ZIndex = 30,
     })
     round(trigger, 8)
+    border(trigger, C.accent2, 0.3)
     trigger.Activated:Connect(function() panel.Visible = not panel.Visible end)
 
     header.InputBegan:Connect(function(input)
@@ -1180,6 +1284,7 @@ local function build_menu()
             local x = vp.X >= 2 * half.X and math.clamp(center.X, half.X, vp.X - half.X) or vp.X / 2
             local y = vp.Y >= 2 * half.Y and math.clamp(center.Y, half.Y, vp.Y - half.Y) or vp.Y / 2
             panel.Position = UDim2.fromOffset(x, y)
+            if shadow then shadow.Position = UDim2.fromOffset(x, y) end
         end
     end)
     connect(UIS.InputEnded, function(input)
@@ -1189,7 +1294,7 @@ local function build_menu()
 end
 
 -- ══════════════════════════════════════════════════════════════════════════
---  ВВОД
+--  ВВОД (без изменений)
 -- ══════════════════════════════════════════════════════════════════════════
 connect(UIS.InputBegan, function(input, processed)
     if input.UserInputType == Enum.UserInputType.Keyboard and UI.binding then
@@ -1219,17 +1324,9 @@ connect(UIS.InputBegan, function(input, processed)
     if input.KeyCode == UI.binds.esp then
         set_enabled("esp", not settings.espEnabled)
     elseif input.KeyCode == UI.binds.fly_vehicle then
-        if mode == "vehicle" then
-            set_enabled("fly_vehicle", false)
-        else
-            set_enabled("fly_vehicle", true)
-        end
+        if mode == "vehicle" then set_enabled("fly_vehicle", false) else set_enabled("fly_vehicle", true) end
     elseif input.KeyCode == UI.binds.fly_player then
-        if mode == "player" then
-            set_enabled("fly_player", false)
-        else
-            set_enabled("fly_player", true)
-        end
+        if mode == "player" then set_enabled("fly_player", false) else set_enabled("fly_player", true) end
     elseif input.KeyCode == UI.binds.noclip then
         set_enabled("noclip", not settings.noclipEnabled)
     elseif input.KeyCode == UI.binds.escape then
